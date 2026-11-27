@@ -1,4 +1,3 @@
-# Pin assignments checked against Digilent Basys-3-Master.xdc.
 set_property -dict {PACKAGE_PIN W5 IOSTANDARD LVCMOS33} [get_ports clk_100]
 create_clock -name clk_100 -period 10.000 [get_ports clk_100]
 set_property -dict {PACKAGE_PIN U18 IOSTANDARD LVCMOS33} [get_ports rst]
@@ -16,9 +15,7 @@ set_property -dict {PACKAGE_PIN K18 IOSTANDARD LVCMOS33} [get_ports {vga_b[2]}]
 set_property -dict {PACKAGE_PIN J18 IOSTANDARD LVCMOS33} [get_ports {vga_b[3]}]
 set_property -dict {PACKAGE_PIN P19 IOSTANDARD LVCMOS33} [get_ports vga_hs]
 set_property -dict {PACKAGE_PIN R19 IOSTANDARD LVCMOS33} [get_ports vga_vs]
-# The button is an asynchronous reset input, not a synchronous data interface.
+
 set_false_path -from [get_ports rst]
 set_property CONFIG_VOLTAGE 3.3 [current_design]
 set_property CFGBVS VCCO [current_design]
-set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
-

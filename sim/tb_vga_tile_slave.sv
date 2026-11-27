@@ -1,4 +1,5 @@
 `timescale 1ns/1ps
+// VGA独立验证，存储器引用和访问预期尚待适配当前接口。
 
 module tb_vga_tile_slave;
     reg cpu_clk=0, pixel_clk=0, pixel_reset=1;
@@ -8,9 +9,11 @@ module tb_vga_tile_slave;
     reg test_done=0;
     wire [3:0] r,g,b;
     wire hs,vs;
+    // 参考图块表。
     reg [7:0] expected [0:1199];
     integer i,n,x,y,index,active_count,hs_count,vs_count;
     reg [11:0] want_rgb;
+    // 模拟CPU与像素时钟。
     always #5 begin
         if(test_done) $finish;
         else cpu_clk=~cpu_clk;
@@ -22,6 +25,7 @@ module tb_vga_tile_slave;
         .bus_wstrb(bus_wstrb),.vga_r(r),.vga_g(g),.vga_b(b),
         .vga_hs(hs),.vga_vs(vs)
     );
+    // 模拟一次总线访问。
     task access;
         input sel;
         input [31:0] addr,data;
@@ -34,6 +38,7 @@ module tb_vga_tile_slave;
             fb_sel=0; bus_wstrb=0;
         end
     endtask
+    // 模拟SB并检查结果。
     task store_byte;
         input integer offset;
         input [7:0] value;
@@ -58,12 +63,14 @@ module tb_vga_tile_slave;
         for(i=0;i<1200;i=i+1)
             if(dut.tile_mem[i] !== 8'd0)
                 $fatal(1,"initial tile must be blue, index=%0d",i);
+        // 测试字节通道和末尾图块。
         store_byte(80,1);
         store_byte(81,2);
         store_byte(82,2);
         store_byte(83,1);
         store_byte(1199,2);
         store_byte(84,8'hA5);
+        // 旧版访问过滤预期，待适配。
         access(0,32'h20000052,32'h00010000,4'b0100);
         access(1,32'h20000052,32'hFFFFFFFF,4'b0000);
         access(1,32'h20000052,32'hFFFFFFFF,4'b0010);
@@ -77,6 +84,7 @@ module tb_vga_tile_slave;
                 $fatal(1,"invalid access changed tile %0d",i);
         @(negedge pixel_clk); pixel_reset=0;
         active_count=0; hs_count=0; vs_count=0;
+        // 检查整帧颜色和同步。
         for(n=0;n<420000;n=n+1) begin
             @(posedge pixel_clk); #1;
             x=n%800; y=n/800;
@@ -101,6 +109,7 @@ module tb_vga_tile_slave;
         end
         if(active_count!=307200 || hs_count!=50400 || vs_count!=1600)
             $fatal(1,"frame counts");
+        // 检查复位后数据保留。
         @(negedge pixel_clk); pixel_reset=1;
         repeat(3) @(posedge pixel_clk);
         #1;
@@ -113,8 +122,6 @@ module tb_vga_tile_slave;
         test_done=1;
         $finish;
     end
+    // 超时保护。
     initial begin #30000000; if(!test_done) $fatal(1,"unit timeout"); end
 endmodule
-
-
-

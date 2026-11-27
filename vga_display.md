@@ -1,63 +1,86 @@
 # VGA显示模块
 
-使用Verilog-2001实现Basys 3的VGA基础显示，并通过现有MMIO接口接收CPU写入的图块编号。
+使用Verilog-2001实现Basys 3的基础VGA显示，通过现有MMIO接口接收CPU读写。
 
-## 显示功能
+---
 
-- 分辨率640×480，像素时钟25.2 MHz，刷新率60 Hz。
-- 每行800拍，每帧525行，行同步和场同步均为低有效。
-- 画面分为40×30个图块，每块16×16像素。
-- 图块表共1200项，每项8位。编号0及其他编号显示蓝色，1显示绿色，2显示红色。
-- 所有表项初始为0，上电显示全蓝画面。复位重启扫描，不清空图块表。
+## 🖥️ 显示功能
 
-图块表由CPU时钟域写入、像素时钟域同步读取。坐标和有效显示标志随读取结果延迟一拍，保持颜色与同步信号对齐。
+- 分辨率640×480，像素时钟25.2 MHz，标称刷新率60 Hz；RGB各4位。
+- 每行800拍、每帧525行，行同步和场同步低有效。
+- 画面划分为40×30个图块，每块16×16像素，每个图块编号占1字节。
+- 编号1显示绿色、2显示红色，0及其他编号显示蓝色；当前每块内部均为纯色。
+- 初始图块编号全为0，显示全蓝；扫描复位不清空图块，CPU复位期间屏蔽VGA访问。
 
-## MMIO接口
+当前先以整块纯色作为基础版本交付。后续与组长确定具体显示需求后，再考虑增加图案、文字或Sprite等功能。
 
-沿用`memory_map.vh`中的`VGA_FB_BASE`，只使用窗口前1200字节，默认范围为`0x2000_0000`～`0x2000_04AF`。
+当前CPU与VGA均使用25.2 MHz时钟，后续可能根据项目要求统一调整。
+
+---
+
+## 🔌 MMIO接口
+
+沿用`memory_map.vh`中的`VGA_FB_BASE`，仅实现预留窗口的前1200字节：`0x2000_0000`～`0x2000_04AF`。
 
 ```text
 tile_index = tile_y * 40 + tile_x
 address    = VGA_FB_BASE + tile_index
 ```
 
-软件使用`mmio_write8()`写入编号。硬件根据地址低两位选择`wdata`中的字节，并检查`wstrb`；越界写入、对齐的SH/SW被忽略。CPU复位期间屏蔽写入。
+| 操作 | 当前行为 |
+| --- | --- |
+| SB | 更新1个图块编号 |
+| 自然对齐的SH/SW | 更新连续2/4个编号，按wstrb逐字节写入 |
+| CPU读取 | 组合返回地址所属的完整32位字，由原MEM阶段截取并扩展 |
+| 有效范围外访问 | 写入忽略，读取返回0 |
 
-`soc_vga_top`复用原`soc_top`导出的`vga_fb_sel`和`peripheral_*`信号，不改动CPU流水线和地址映射。读取仍由原SoC返回0。
+内部使用300个32位字保存1200个编号，采用分布式RAM以匹配CPU的零等待读取；每字低地址对应低字节。非对齐半字、整字访问不在支持范围内。
 
-## 文件结构
+VGA按像素时钟读取图块编号，坐标和可见标志同步延迟一拍。CPU更新与扫描显示之间没有换帧缓冲，不保证整帧原子更新。
+
+---
+
+## 📁 文件结构与连接
 
 ```text
 src/soc/
-    vga_tile_slave.v        # 图块表、MMIO写入和VGA扫描
-    soc_vga_top.v           # SoC与VGA连接
+    vga_tile_slave.v        # 图块读写、扫描和颜色输出
+    soc_vga_top.v           # 连接原CPU、主存、MMIO与VGA
 fpga/
-    basys3_vga_top.v        # 独立VGA板级顶层
+    basys3_vga_top.v        # 板级时钟、复位和完整系统入口
     basys3_vga.xdc          # Basys 3引脚与时钟约束
-    create_project.tcl     # 创建工程和Clocking Wizard
+    create_project.tcl     # 自动创建Vivado工程及配置时钟IP
 sim/
-    tb_vga_tile_slave.sv    # 外设时序及访问测试
-    tb_soc_vga_top.sv       # 真实CPU集成测试
-    tb_basys3_vga_top.sv    # 时钟IP和板级顶层测试
-    cpu_smoke.S             # 测试程序
-    cpu_smoke.hex           # 对应机器码
+    tb_vga_tile_slave.sv    # VGA独立验证
+    tb_soc_vga_top.sv       # CPU与VGA对接验证
+    tb_basys3_vga_top.sv    # 板级时钟与复位验证
+    cpu_smoke.S            # VGA接口测试汇编
+    cpu_smoke.hex          # 对应机器码
 ```
 
-## 构建与验证
+`soc_vga_top`直接实例化原有`core`、`main_memory`和`mmio_interconnect`，将VGA实际读数据接回互连，不再套用外设读数据固定为0的原`soc_top`。键盘等其他外设尚未接入本连接层，留待联合对接。
 
-在仓库根目录使用Vivado 2019.1执行：
+---
+
+## 🛠️ 工程与程序
+
+使用Vivado 2019.1，在仓库根目录执行：
 
 ```text
 vivado -mode batch -source fpga/create_project.tcl
 ```
 
-生成工程位于`fpga/build/basys3_vga/basys3_vga.xpr`。默认硬件顶层为`basys3_vga_top`，仅验证独立VGA显示，CPU写端关闭。
+生成工程位于`fpga/build/basys3_vga/basys3_vga.xpr`，硬件顶层为`basys3_vga_top`。
 
-已完成整帧颜色与同步检查、字节写入和地址边界测试、真实CPU指令执行测试及板级顶层仿真。独立VGA工程已生成位流。
+`create_project.tcl`主要用于自动创建工程、添加源码与约束、配置Clocking Wizard，不自动执行整机综合、实现或生成位流。作为辅助脚本保留，尚未逐行学习和人工复核。
 
-## 当前限制
+CPU程序路径通过`MEM_INIT_FILE`传给原主存，默认不加载程序。脚本可通过`-tclargs <CPU仓库路径> <程序HEX路径>`指定；未指定时不会自动运行`cpu_smoke.hex`。需要CPU改变画面时，由系统集成指定相应程序。
 
-- 尚未实现图块读回、图案ROM、Sprite和VGA控制寄存器。
-- 双时钟同地址读写可能出现当前帧暂态，不保证无撕裂更新。
-- 完整CPU上板仍需处理原主存的FPGA适配，当前CPU对接通过仿真验证。
+---
 
+## ✅ 验证状态与后续工作
+
+- 开发过程中，临时检查已覆盖字节通道、SH/SW、真实CPU读回、地址边界、复位保护和显示输出；VGA核心综合及完整顶层RTL展开检查已通过。
+- `sim`中的五份验证辅助文件先保留，目前还没人工符合与修改，后续补上仿真验证等。
+- 当前版本尚未完成整机实现、时序收敛和键盘、CPU、VGA联合上板验证。
+- 图案ROM、文字、Sprite及VGA控制寄存器尚未实现，显示能力后续按功能要求增强。
