@@ -12,9 +12,9 @@
 - 编号1显示绿色、2显示红色，0及其他编号显示蓝色；当前每块内部均为纯色。
 - 初始图块编号全为0，显示全蓝；扫描复位不清空图块，CPU复位期间屏蔽VGA访问。
 
-当前先以整块纯色作为基础版本交付。后续与组长确定具体显示需求后，再考虑增加图案、文字或Sprite等功能。
+当前先以整块纯色作为基础版本交付。后续确定具体显示需求后，再考虑增加图案、文字或Sprite等功能。
 
-当前CPU与VGA均使用25.2 MHz时钟，后续可能根据项目要求统一调整。
+当前板级顶层中CPU与VGA均使用25.2 MHz时钟，后续可能根据项目要求统一调整。
 
 ---
 
@@ -53,7 +53,6 @@ fpga/
 sim/
     tb_vga_tile_slave.sv    # VGA独立验证
     tb_soc_vga_top.sv       # CPU与VGA对接验证
-    tb_basys3_vga_top.sv    # 板级时钟与复位验证
     cpu_smoke.S            # VGA接口测试汇编
     cpu_smoke.hex          # 对应机器码
 ```
@@ -70,17 +69,19 @@ sim/
 vivado -mode batch -source fpga/create_project.tcl
 ```
 
-生成工程位于`fpga/build/basys3_vga/basys3_vga.xpr`，硬件顶层为`basys3_vga_top`。
+生成工程位于`fpga/build/basys3_vga/basys3_vga.xpr`，硬件顶层为`basys3_vga_top`，默认仿真顶层为`tb_soc_vga_top`。同名工程已存在时脚本会停止，直接打开现有工程即可。
 
 `create_project.tcl`主要用于自动创建工程、添加源码与约束、配置Clocking Wizard，不自动执行整机综合、实现或生成位流。作为辅助脚本保留，尚未逐行学习和人工复核。
 
-CPU程序路径通过`MEM_INIT_FILE`传给原主存，默认不加载程序。脚本可通过`-tclargs <CPU仓库路径> <程序HEX路径>`指定；未指定时不会自动运行`cpu_smoke.hex`。需要CPU改变画面时，由系统集成指定相应程序。
+上板程序路径通过`MEM_INIT_FILE`传给原主存，默认不加载程序。脚本可通过`-tclargs <CPU仓库路径> <程序HEX路径>`指定；未指定时，上板不会自动运行`cpu_smoke.hex`。需要CPU改变画面时，由系统集成指定相应程序。
+
+联合仿真`tb_soc_vga_top`会加载`sim/cpu_smoke.hex`测试CPU与VGA读写。`cpu_smoke.S`是对应的汇编源程序，工程脚本不自动汇编；修改指令后需同步更新HEX和仿真预期结果。
 
 ---
 
 ## ✅ 验证状态与后续工作
 
-- 开发过程中，临时检查已覆盖字节通道、SH/SW、真实CPU读回、地址边界、复位保护和显示输出；VGA核心综合及完整顶层RTL展开检查已通过。
-- `sim`中的五份验证辅助文件先保留，目前还没人工符合与修改，后续补上仿真验证等。
+- 保留的两个测试平台已适配当前接口，并在Vivado 2019.1通过仿真及重复Run All检查，覆盖总线读写、地址边界、整帧输出、复位，以及真实CPU的SB/SH/SW和LB/LBU/LH/LHU/LW。
+- 测试汇编与HEX已同步更新，四份仿真验证文件已复核修改并验证，VGA核心综合等已通过。
 - 当前版本尚未完成整机实现、时序收敛和键盘、CPU、VGA联合上板验证。
 - 图案ROM、文字、Sprite及VGA控制寄存器尚未实现，显示能力后续按功能要求增强。

@@ -1,5 +1,5 @@
 # VGA接口测试程序，对应cpu_smoke.hex；改指令后需同步机器码。
-# 测试平台尚待适配当前接口。
+# 检查SB/SH/SW与LB/LBU/LH/LHU/LW，半字和整字自然对齐。
 .text
 .globl _start
 _start:
@@ -31,6 +31,21 @@ _start:
     # 测试普通主存写入。
     lui x4, 0
     sb x2, 256(x4)
+    # 写入带符号位的数据，检查不同宽度的读取。
+    lui x5, 0x80ff8
+    addi x5, x5, 0x201
+    sw x5, 92(x1)
+    lb x6, 93(x1)
+    lbu x7, 93(x1)
+    lh x8, 94(x1)
+    lhu x9, 94(x1)
+    lw x10, 92(x1)
+    lbu x11, 1199(x1)
+    lbu x12, 1200(x1)
+    # 同一存储字的高、低半字分别写入，随后整字读回。
+    addi x2, x0, 2
+    sh x2, 90(x1)
+    lw x13, 88(x1)
     # 原地循环，由测试平台结束。
     loop: jal x0, loop
 

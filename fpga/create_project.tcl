@@ -34,11 +34,11 @@ if {$program ne ""} {
     set_property generic [list "MEM_INIT_FILE=$program"] [get_filesets sources_1]
 }
 # 加入仿真文件，设置默认测试入口。
-foreach name {tb_basys3_vga_top.sv tb_vga_tile_slave.sv tb_soc_vga_top.sv cpu_smoke.hex} {
+foreach name {tb_vga_tile_slave.sv tb_soc_vga_top.sv cpu_smoke.hex} {
     add_files -fileset sim_1 -norecurse [list [file join $root sim $name]]
 }
 set_property file_type {Memory Initialization Files} [get_files *cpu_smoke.hex]
-set_property top tb_basys3_vga_top [get_filesets sim_1]
+set_property top tb_soc_vga_top [get_filesets sim_1]
 set_property xsim.simulate.runtime all [get_filesets sim_1]
 # 时钟 IP：100 MHz 输入、25.2 MHz 输出，带复位和 locked。
 create_ip -name clk_wiz -vendor xilinx.com -library ip -version 6.0 -module_name clk_wiz_0
