@@ -4,7 +4,7 @@
 
 `core` 的取指端口和数据端口共享主存。Basys 3 演示通过 UART 接收电脑发来的字符，RV32IM 程序读取字符并更新 VGA 图块。屏幕显示蓝色背景和一个红色方块，每收到一个方向字符移动一格。
 
-> **[RV32 Arcade v2.1 RC2 软件使用说明](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md)**　双人坦克、单人卡牌、CPU 评测与 UART 程序加载位于 [街机分支](https://github.com/lweie/RISCV-CPU/tree/feature/rv32-arcade-v2)。该说明提供配套验收包、游戏规则和 VGA 截图。下文的接线与按键对应主分支的红方块演示。
+> **[RV32 Arcade 软件使用说明](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md)**　双人坦克、单人卡牌、CPU 评测与 UART 程序加载位于 [街机分支](https://github.com/lweie/RISCV-CPU/tree/feature/rv32-arcade-v2)。[CPU TEST](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md#cpu-test) 可查看五项计算耗时，按左右键切换到流水线对照。[坦克大战结算](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md#整场结算)显示最终比分、平局数和比赛用时。说明内附验收包和 VGA 截图。下文的接线与按键对应主分支的红方块演示。
 
 ## Basys 3 实物验收
 
