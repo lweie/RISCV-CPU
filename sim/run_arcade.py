@@ -51,7 +51,7 @@ def main():
             plus = []
             if top=="tb_arcade" and args.effects:
                 layout = (FW/"build/arcade.map").read_text(encoding="utf-8")
-                for name,size in (("players",80), ("drops",48)):
+                for name,size in (("players",80), ("drops",48), ("ticks",4)):
                     entry = re.search(r"^\s*([\da-f]+)\s+[\da-f]+\s+([\da-f]+)\s+\d+\s+"+name+r"$", layout, re.M)
                     if not entry or int(entry[2],16)!=size:
                         raise SystemExit("Unexpected game layout. Rebuild firmware before --effects.")
@@ -60,7 +60,7 @@ def main():
         if args.screens:
             names = ["menu", "tanks", "cards", "perf", "loader"]
             if args.effects:
-                names += ["mine", "charge", "laser", "ray", "stamp"]
+                names += ["pickup", "full", "mine", "charge", "laser", "ray", "stamp"]
             run([sys.executable, "-B", ROOT / "sim/render_arcade.py", "--input", wd,
                  "--out", args.screens.resolve(), "--screens", *names], wd, "PASS_ARCADE_SCREEN")
 

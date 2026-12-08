@@ -63,8 +63,8 @@ static unsigned tank_hud(void) {
         put(0,x+9,GREEN,k&16 ? "+" : " ");
         put(0,x+11,CYAN,items[k>>8]);
     }
-    put(0, 18, WHITE, "00 S");
-    decimal(0, 18+(seconds<10), WHITE, seconds);
+    put(0, 17, WHITE, " 00 S");
+    decimal(0, 17+(seconds<100)+(seconds<10), WHITE, seconds);
     if (state) banner(names[state], state>=4 ? "NEW MATCH" : "NEXT ROUND");
     return !!state;
 }

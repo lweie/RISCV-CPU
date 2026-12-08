@@ -14,13 +14,13 @@ static void arena(void) {
         map[i].left=i<13 ? 0x80001 : 0;
         map[i].top=i==0 || i==13 ? 0x7ffff : 0;
     }
-    for (unsigned i=0;i<DROPS;++i) drops[i].delay=900;
     players[0].pos=(Point){256*256,256*256};
     players[1].pos=(Point){448*256,256*256};
 }
 static void grant(unsigned item) {
-    drops[item-1]=(Drop){pixels(players[0].pos),0};
+    drops[item-1]=(Drop){pixels(players[0].pos),1};
     tick(0);
+    assert(!drops[item-1].active);
     if (item==SHIELD) assert(players[0].shield);
     else assert(players[0].item==item);
 }
@@ -28,16 +28,12 @@ static void test_motion(void) {
     tanks_init(11);
     tanks_draw(video);
     assert(video[0]==0x18040 && video[1]==(0x68240 | (32u<<19)));
-    assert(tanks_hud()==0x5a000000);
+    assert(tanks_hud()==(180u<<24));
     for (unsigned i=0;i<14;++i) {
         assert(video[32+2*i]==map[i].left);
         assert(video[33+2*i]==map[i].top);
     }
-    for (unsigned i=0;i<4;++i) {
-        assert((video[12+i]>>19)==i+1);
-        assert(!blocked(drops[i].pos.x,drops[i].pos.y,BODY));
-        for (unsigned j=0;j<i;++j) assert(!inside(drops[i].pos,drops[j].pos,35));
-    }
+    for (unsigned i=12;i<=15;++i) assert(!video[i]);
     for (unsigned i=1;i<=64;++i) {
         tanks_step(K_RIGHT|K_LEFT2,0);
         assert(players[0].dir==(i&63) && players[1].dir==((32u-i)&63));
@@ -118,19 +114,107 @@ static void test_items(void) {
     assert(video[64+3*(beams[0].count-1)]>>31);
     tick(0); tanks_draw(video);
     for (int i=64;i<64+2*BEAM_WORDS;++i) assert(!video[i]);
-    // A timed respawn must be in bounds and out of reach of both players.
-    arena();
-    grant(SHIELD); wait_ticks(900);
-    assert(!drops[0].delay);
-    assert(!inside(drops[0].pos,pixels(players[0].pos),56));
-    assert(!inside(drops[0].pos,pixels(players[1].pos),56));
+}
+static unsigned check_pickup_slots(void) {
+    // Pre-fill with stale values so skipped writes cannot look like cleared slots.
+    for (unsigned i=12;i<=15;++i) video[i]=0xffffffffu;
+    tanks_draw(video);
+    unsigned mask=0;
+    for (unsigned i=0;i<DROPS;++i) {
+        Drop d=drops[i];
+        assert(video[12+i]==(d.active ? xy(d.pos)|((i+1)<<19) : 0));
+        if (!d.active) continue;
+        mask|=1u<<i;
+        assert(!blocked(d.pos.x,d.pos.y,BODY));
+        for (unsigned j=0;j<i;++j)
+            if (drops[j].active) assert(!inside(d.pos,drops[j].pos,35));
+    }
+    return mask;
+}
+static void check_retained(const Drop before[DROPS]) {
+    for (unsigned i=0;i<DROPS;++i) if (before[i].active) {
+        assert(drops[i].active);
+        assert(drops[i].pos.x==before[i].pos.x && drops[i].pos.y==before[i].pos.y);
+    }
+}
+static unsigned check_fixed_tick(unsigned target) {
+    // No redraw or replacement before the boundary. At the boundary exactly
+    // one absent kind appears, unless every kind is already on the map.
+    Drop before[DROPS];
+    memcpy(before,drops,sizeof before);
+    unsigned old=check_pickup_slots();
+    uint32_t state=random_state;
+    assert(ticks<target && target%900==0);
+    wait_ticks(target-ticks-1);
+    assert(ticks==target-1 && check_pickup_slots()==old && state==random_state);
+    check_retained(before);
+    tick(0);
+    assert(ticks==target && !result);
+    check_retained(before);
+    unsigned added=check_pickup_slots()&~old;
+    if (old==15) {
+        assert(!added && random_state==state);
+    } else {
+        assert(added && !(added&(added-1)));
+        for (unsigned i=0;i<DROPS;++i) if (added&(1u<<i))
+            for (unsigned j=0;j<2;++j)
+                assert(!inside(drops[i].pos,pixels(players[j].pos),56));
+    }
+    return added;
+}
+static void take_drop(unsigned player,unsigned i) {
+    unsigned old=check_pickup_slots();
+    assert(drops[i].active);
+    Player *p=&players[player];
+    p->item=p->shield=0;
+    p->pos=(Point){drops[i].pos.x*256,drops[i].pos.y*256};
+    tick(0);
+    assert(i+1==SHIELD ? p->shield : p->item==i+1);
+    assert(check_pickup_slots()==(old&~(1u<<i)));
+}
+static void test_pickups(void) {
+    assert(DROPS==4 && DROP_TICKS==15*60 && ROUND_TICKS==180*60);
+    unsigned first_kinds=0;
+    for (unsigned seed=1;seed<=64;++seed) {
+        tanks_init(seed);
+        assert(!ticks && !check_pickup_slots());
+        first_kinds|=check_fixed_tick(900);
+        check_fixed_tick(1800);
+        check_fixed_tick(2700);
+        check_fixed_tick(3600);
+        assert(check_pickup_slots()==15);
+        check_fixed_tick(4500); // full map skips a draw
+
+        // Take one at frame 4591. The only missing kind returns at frame
+        // 5400, not 5491, regardless of the item the player still holds.
+        wait_ticks(90);
+        unsigned slot=seed%4;
+        take_drop(0,slot);
+        assert(ticks==4591);
+        assert(check_fixed_tick(5400)==(1u<<slot));
+        assert(check_pickup_slots()==15);
+
+        // When two kinds are absent, replenish just one per fixed interval.
+        take_drop(0,0);
+        take_drop(1,1);
+        unsigned first=check_fixed_tick(6300);
+        assert(first==1 || first==2);
+        assert(check_fixed_tick(7200)==(3u^first));
+        assert(check_pickup_slots()==15);
+    }
+    assert(first_kinds==15); // Any of the four may be chosen first.
+    // A restart clears live markers and restarts the 900-frame schedule.
+    tanks_init(37);
+    assert(!ticks && !check_pickup_slots());
+    check_fixed_tick(900);
 }
 static void test_random_rays(void) {
     unsigned hist[2][3]={{0}}, pairs=0;
     arena();
     // The two paths are parallel, so this runs through many uses in one round.
     players[1].pos.y=320*256;
-    for (unsigned i=0;i<DROPS;++i) drops[i].delay=1500;
+    // A full set out of reach keeps frame 900 from consuming a random draw.
+    for (unsigned i=0;i<DROPS;++i) drops[i]=(Drop){{32+(int)i*64,64},1};
     for (int n=0;n<600;++n) {
         players[0].item=players[1].item=RICOCHET;
         uint32_t rng=random_state;
@@ -155,6 +239,7 @@ static void test_random_rays(void) {
         for (int i=64;i<64+2*BEAM_WORDS;++i) assert(!video[i]);
     }
     assert(pairs==0x1ff); // all nine independent combinations
+    assert(check_pickup_slots()==15);
     printf("RAY 5/6/7 P1=%u/%u/%u P2=%u/%u/%u\n",
            hist[0][0],hist[0][1],hist[0][2],hist[1][0],hist[1][1],hist[1][2]);
 }
@@ -169,14 +254,25 @@ static void test_round(void) {
     assert(((tanks_hud()>>16)&255)==1);
     wait_ticks(NEXT-CG);
     assert(!result && !eliminated && !ticks && players[0].wins==1);
+    assert(!check_pickup_slots());
     players[1].pos=(Point){96*256,96*256};
     tick(K_FIRE); wait_ticks(7);
     assert(result==4 && players[0].wins==2);
-    wait_ticks(NEXT);
+    // The preceding ticks include the beginning of the result animation.
+    wait_ticks(NEXT-elapsed);
     assert(!result && !players[0].wins && !players[1].wins);
-    ticks=ROUND_TICKS-1; tick(0);
-    assert(result==3 && !eliminated);
+    assert(!check_pickup_slots() && tanks_hud()==(180u<<24));
+    wait_ticks(180*60-2);
+    assert(check_pickup_slots()==15);
+    take_drop(1,0);
+    assert(!result && ticks==10799 && (tanks_hud()>>24)==1);
+    uint32_t state=random_state;
+    tick(0);
+    assert(result==3 && !eliminated && ticks==10800 && (tanks_hud()>>24)==0);
+    assert(check_pickup_slots()==14 && random_state==state); // Timeout wins over spawning.
     tick(K_OK); assert(!result);
+    assert(!ticks && !check_pickup_slots());
+    check_fixed_tick(900);
 }
 static void stress(void) {
     tanks_init(379);
@@ -198,7 +294,7 @@ static void stress(void) {
     }
 }
 int main(void) {
-    test_motion(); test_items(); test_random_rays(); test_round(); stress();
-    puts("PASS_TANK: 64 directions, 10 dots, pickups, time windows, defeat and 60k random frames");
+    test_motion(); test_items(); test_pickups(); test_random_rays(); test_round(); stress();
+    puts("PASS_TANK: 64 directions, 10 dots, four distinct pickups on fixed 15s ticks, 180s rounds, defeat and 60k random frames");
     return 0;
 }

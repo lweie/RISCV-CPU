@@ -17,7 +17,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENS = ("menu", "tanks", "cards", "perf", "loader")
-EXTRAS = ("mine", "charge", "laser", "ray", "stamp")
+EXTRAS = ("pickup", "full", "mine", "charge", "laser", "ray", "stamp")
 
 
 def read_snapshot(path, mode):

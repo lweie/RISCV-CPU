@@ -12,14 +12,19 @@ from winserial import Serial, list_ports
 
 
 MAX_IMAGE = 8192
-VK = (*map(ord, "WSADF"), 0x26, 0x28, 0x25, 0x27, 0xA3, 0x0D, 0x1B, 0x20, ord("R"))
+# One group per wire bit. Aliases share the same held state and rising edge.
+KEYS = (
+    (ord("W"),), (ord("S"),), (ord("A"),), (ord("D"),), (ord("J"),),
+    (0x26,), (0x28,), (0x25,), (0x27,), (0xA3, 0x61),  # Right Ctrl / VK_NUMPAD1
+    (0x0D, ord("F")), (0x1B,), (0x20,), (ord("R"),),  # Enter / F confirm
+)
 F9 = 0x78
 
 
 def sample(down, focused):
     if not focused:
         return 0
-    return sum(1 << i for i, vk in enumerate(VK) if down(vk))
+    return sum(1 << i for i, group in enumerate(KEYS) if any(down(vk) for vk in group))
 
 
 def keyboard_packet(mask):
@@ -83,8 +88,9 @@ def controller(port, name, image):
         return label
 
     line("RISC-V  /  ARCADE", "#58E2CF", ("Consolas", 22, "bold"))
-    line("P1    W A S D  +  F                 P2    方向键  +  右 Ctrl")
-    line("Enter 确认     Esc 返回     空格 暂停     R 重开     Ctrl+C 退出")
+    line("P1    W A S D  +  J       P2    方向键  +  右 Ctrl 或小键盘 1")
+    line("小键盘 1 需开启 Num Lock。", "#58E2CF")
+    line("Enter / F 确认    Esc 返回    空格 暂停    R 重开    Ctrl+C 退出")
     line("先在 VGA 进入 UART LOADER，再按 F9 发送程序。", "#FFD37F")
     info = line(image.name if image else "未指定程序，F9 时选择 .bin 文件", "#FFD37F")
     status = line()

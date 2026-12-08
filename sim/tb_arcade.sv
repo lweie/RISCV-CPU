@@ -4,7 +4,7 @@
 // pin, with selectable accelerated or board timing.
 module tb_arcade #(parameter BOARD_BAUD = 0);
     localparam [15:0] ENTER = 16'h0400, ESC = 16'h0800, PAUSE = 16'h1000,
-                      DOWN = 16'h0002, BOTH = 16'h0231; // W + F + Up + RCtrl
+                      DOWN = 16'h0002, BOTH = 16'h0231; // W + J + Up + (RCtrl or Num1)
     localparam integer BIT_CYCLES = BOARD_BAUD ? 219 : 20;
     reg clk = 0, reset = 1, rx = 1;
     wire [3:0] r,g,b;
@@ -105,19 +105,30 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         end
     endtask
 
-    // Optional deterministic scene fixtures. Only move the pickup and opposing
-    // avatar in simulated RAM. Collection, effects, timing, hits and MMIO
-    // publication all go through the unmodified resident program.
-    integer player_word, drop_word;
+    // Optional scene fixtures set positions, pickup type and timer boundaries
+    // in simulated RAM. The resident program still executes each tested tick.
+    integer player_word, drop_word, tick_word;
     task automatic give_item(input integer item);
         integer idx;
         begin
-            idx = drop_word + 3*(item-1);
+            idx=drop_word+3*(item-1);
             dut.ram.mem[idx] = objects[9:0];
             dut.ram.mem[idx+1] = objects[18:10];
-            dut.ram.mem[idx+2] = 0;
+            dut.ram.mem[idx+2] = 1;
             frame();
             if (objects[(11+item)*32+:32]!==0) $fatal(1,"Pickup not consumed");
+        end
+    endtask
+    task automatic check_pickups(input integer expected);
+        integer k, active;
+        begin
+            active=0;
+            for (k=1;k<=4;k=k+1)
+                if (objects[(11+k)*32+:32]!==0) begin
+                    active=active+1;
+                    if (objects[(11+k)*32+19+:3]!==k) $fatal(1,"Pickup type mismatch");
+                end
+            if (active!=expected) $fatal(1,"Expected %0d pickups, got %0d",expected,active);
         end
     endtask
 
@@ -192,6 +203,8 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         if (screen[5:0] !== 0) $fatal(1,"Corrupt key packet accepted");
         press(ENTER,1);
         if (objects[9:0] !== 64 || objects[41:32] !== 576) $fatal(1,"Tank spawn");
+        check_text(0,17,"180 S");
+        if (objects[384+:128]!==0) $fatal(1,"Pickup present on entry");
         press(BOTH,1);
         if (objects[9:0] !== 66 || objects[41:32] !== 574 ||
             objects[2*32+19] !== 1 || objects[7*32+19] !== 1)
@@ -215,7 +228,8 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         press(16'h2000,1);
         if (objects[1024+:896]===frozen[1024+:896]) $fatal(1,"Map did not change");
         if ($value$plusargs("PLAYERS=%d",player_word) &&
-            $value$plusargs("DROPS=%d",drop_word)) begin
+            $value$plusargs("DROPS=%d",drop_word) &&
+            $value$plusargs("TICKS=%d",tick_word)) begin
             give_item(4);
             // Show a non-axial path so the individual reflected segments
             // can be distinguished in the VGA capture.
@@ -265,6 +279,38 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
             if (screen[8] || objects[32+26] || objects[41:32]!==576)
                 $fatal(1,"No automatic next round");
             check_text(0,4,"1");
+            check_text(0,17,"180 S");
+            if (objects[384+:128]!==0 || dut.ram.mem[tick_word]!==0)
+                $fatal(1,"Pickup timer not reset at new round");
+            // Jump to tick 898, then exercise the actual boundary and pause.
+            dut.ram.mem[tick_word]=898;
+            frame();
+            if (objects[384+:128]!==0) $fatal(1,"Early pickup");
+            press(PAUSE,1); frame(); press(PAUSE,1);
+            if (dut.ram.mem[tick_word]!==899 || objects[384+:128]!==0)
+                $fatal(1,"Pause advanced timer");
+            frame();
+            check_text(0,17,"165 S");
+            check_pickups(1);
+            snapshot("pickup");
+            dut.ram.mem[tick_word]=1799; frame(); check_pickups(2);
+            dut.ram.mem[tick_word]=2699; frame(); check_pickups(3);
+            dut.ram.mem[tick_word]=3599; frame(); check_pickups(4);
+            check_text(0,17,"120 S");
+            snapshot("full");
+            frozen=objects;
+            dut.ram.mem[tick_word]=4499; frame(); check_pickups(4);
+            if (objects[384+:128]!==frozen[384+:128]) $fatal(1,"Replaced unclaimed pickup");
+            give_item(1); check_pickups(3);
+            dut.ram.mem[tick_word]=4799; frame(); check_text(0,17,"100 S");
+            dut.ram.mem[tick_word]=4859; frame(); check_text(0,17," 99 S");
+            dut.ram.mem[tick_word]=5398; frame(); check_pickups(3);
+            frame(); check_pickups(4); check_text(0,17," 90 S");
+            if (objects[416+:96]!==frozen[416+:96]) $fatal(1,"Unclaimed items changed on refill");
+            dut.ram.mem[tick_word]=10259; frame(); check_text(0,17," 09 S");
+            dut.ram.mem[tick_word]=10799; frame(); check_text(0,17," 00 S");
+            if (screen[8]!==1) $fatal(1,"No draw at 180 seconds");
+            $display("PASS_PICKUP_TIMER 180s, 15s cadence, four distinct items, cap, refill, pause, timeout");
             $display("PASS_TANK_SCENES");
         end
 

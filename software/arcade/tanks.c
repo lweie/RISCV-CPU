@@ -2,7 +2,7 @@
 #include "arcade.h"
 #include "tank_map.h"
 
-enum { ROUND_TICKS=90*60, BODY=13, BEAD=5, SLOTS=5, DROPS=4, TRAPS=4,
+enum { ROUND_TICKS=180*60, DROP_TICKS=15*60, BODY=13, BEAD=5, SLOTS=5, DROPS=4, TRAPS=4,
        CHARGE=30, WIDE_TIME=24, HIDE=60, BLAST=15, CG=45, NEXT=105 };
 enum { NORMAL, SHIELD, MINE, LASER, RICOCHET };
 typedef struct { int x,y; } Point;
@@ -12,11 +12,11 @@ typedef struct {
     unsigned charge, beam_ticks, tagged;
 } Player;
 typedef struct { Point pos; int dx,dy; unsigned life; } Dot;
-typedef struct { Point pos; unsigned delay; } Drop;
+typedef struct { Point pos; unsigned active; } Drop;
 typedef struct { Point pos; unsigned age, flash; } Trap;
 static Player players[2];
 static Dot dots[2*SLOTS];
-static Drop drops[DROPS];          // One random cell per item type.
+static Drop drops[DROPS];          // Each type owns one slot on the map.
 static Trap traps[TRAPS];
 static unsigned ticks, result, elapsed, eliminated;
 static uint32_t random_state;
@@ -54,7 +54,13 @@ static int blocked(int x,int y,int r) {
 #include "tank_beams.h"
 static Beam beams[2];
 
-static void spawn(unsigned n) {
+static void spawn(void) {
+    // Draw only from absent types. A full map leaves the RNG untouched.
+    unsigned missing[DROPS], count=0;
+    for (unsigned i=0;i<DROPS;++i)
+        if (!drops[i].active) missing[count++]=i;
+    if (!count) return;
+    unsigned slot=missing[maze_random(&random_state)%count];
     // Cell centres always leave 16 px to the nearest grid line. A linear
     // fallback after the random start bounds work even for unlucky seeds.
     unsigned cell=maze_random(&random_state) % 247;
@@ -63,13 +69,15 @@ static void spawn(unsigned n) {
         int busy=0;
         for (unsigned j=0;j<2;++j) busy |= inside(q,pixels(players[j].pos),56);
         for (unsigned j=0;j<DROPS;++j)
-            if (j!=n && !drops[j].delay) busy |= inside(q,drops[j].pos,35);
+            if (drops[j].active) busy |= inside(q,drops[j].pos,35);
         for (unsigned j=0;j<TRAPS;++j)
             if (traps[j].age) busy |= inside(q,traps[j].pos,28);
-        if (!busy) { drops[n].pos=q; drops[n].delay=0; return; }
+        if (!busy) {
+            drops[slot]=(Drop){q,1};
+            return;
+        }
         cell=(cell+1)%247;
     }
-    drops[n].delay=60;
 }
 static void new_round(void) {
     ticks=result=elapsed=eliminated=0;
@@ -82,8 +90,7 @@ static void new_round(void) {
     }
     for (unsigned i=0;i<2*SLOTS;++i) dots[i].life=0;
     for (unsigned i=0;i<TRAPS;++i) traps[i].age=traps[i].flash=0;
-    for (unsigned i=0;i<DROPS;++i) drops[i].delay=1;
-    for (unsigned i=0;i<DROPS;++i) spawn(i);
+    for (unsigned i=0;i<DROPS;++i) drops[i].active=0;
 }
 void tanks_init(uint32_t seed) {
     random_state=seed ^ 0x91e10da5u;
@@ -105,12 +112,10 @@ static Point drive(Player *p,unsigned held,unsigned edge) {
 }
 static void collect(void) {
     for (unsigned i=0;i<DROPS;++i) {
-        Drop *d=&drops[i];
-        if (d->delay && !--d->delay) spawn(i);
-        if (d->delay) continue;
+        if (!drops[i].active) continue;
         for (unsigned j=0;j<2;++j) {
             Player *p=&players[j];
-            if (!inside(pixels(p->pos),d->pos,14)) continue;
+            if (!inside(pixels(p->pos),drops[i].pos,14)) continue;
             if (i+1==SHIELD) {
                 if (p->shield) continue;
                 p->shield=1;
@@ -118,7 +123,7 @@ static void collect(void) {
                 if (p->item || p->charge || p->beam_ticks) continue;
                 p->item=i+1;
             }
-            d->delay=15*60;
+            drops[i].active=0;
             break;
         }
     }
@@ -242,6 +247,7 @@ void tanks_step(uint32_t keys,uint32_t pressed) {
             if (++players[winner].wins==2) result+=3;
         }
     } else if (ticks==ROUND_TICKS) { result=3; elapsed=CG; }
+    else if (ticks % DROP_TICKS==0) spawn();
 }
 uint32_t tanks_hud(void) {
     unsigned seconds=(ROUND_TICKS-ticks+59)/60;
@@ -267,7 +273,7 @@ void tanks_draw(volatile uint32_t *v) {
     for (unsigned i=0;i<2*SLOTS;++i)
         v[2+i]=dots[i].life ? xy(pixels(dots[i].pos)) | (1u<<19) : 0;
     for (unsigned i=0;i<DROPS;++i)
-        v[12+i]=drops[i].delay ? 0 : xy(drops[i].pos) | ((i+1)<<19);
+        v[12+i]=drops[i].active ? xy(drops[i].pos) | ((i+1)<<19) : 0;
     for (unsigned i=0;i<TRAPS;++i) {
         Trap *t=&traps[i];
         v[16+i]=t->flash ? xy(t->pos) | (1u<<20) | ((BLAST-t->flash)<<21) :
