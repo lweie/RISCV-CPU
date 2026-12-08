@@ -1,5 +1,14 @@
 # RV32 Arcade 工作日志
 
+## 2026-12-09 · v2.2 RC4，RAY 反弹后可以击中自己
+
+[下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc4/releases/RV32-Arcade-v2.2-rc4-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc4/releases/SHA256SUMS.txt) · [友伤规则](docs/arcade/README.md#普通弹与友伤)
+
+- 游戏固件提交 `32a6ea3`。RAY 第一段只检查对手，从首次反弹起也检查发射者。同一束光最多对每人判定一次，护盾可挡下整束光对该玩家的伤害。双方同帧出局算平局。随机反弹 5、6 或 7 次和单帧显示保持不变。
+- 坦克游戏原生测试通过，覆盖 P1、P2 自伤、重复经过、双方护盾组合与计分。600 组同时使用 RAY 的测试覆盖九种反弹次数组合。固件编译通过，占用 19,395 / 20,480 字节，BSS 1,556 字节。新增整机测试用例已通过 Icarus 编译检查，本次未运行整机仿真或 VGA 回放。
+- Vivado 2023.2 已生成 Basys 3 位流。25.2 MHz 下 WNS +5.940 ns、WHS +0.015 ns，内部未约束端点为 0。占用 13,264 个 LUT、9,299 个寄存器、10 个 BRAM Tile、44 个 DSP。布线后 DRC 零错误，112 条警告均为 DSP 流水化建议。14 根 VGA 输出未设置外部延时约束，实物验收待完成。
+- 升级时请重新下载 `RV32-Arcade-v2.2-rc4.bit`，电脑端控制程序和串口示例保持不变。位流 SHA-256 为 `1042866b8117ef7d9f27f178918961bd544de303a70d00c2b7615dcfcb35abce`。
+
 ## 2026-12-08 · v2.2 RC3，普通弹反弹后可以击中自己
 
 [下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc3/releases/RV32-Arcade-v2.2-rc3-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc3/releases/SHA256SUMS.txt) · [普通弹与友伤](docs/arcade/README.md#普通弹与友伤)
