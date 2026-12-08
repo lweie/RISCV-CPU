@@ -25,6 +25,8 @@ software/build/
 *.o
 *.elf
 *.bin
+# Ready-to-send example for the arcade UART loader.
+!/software/arcade/sample.bin
 
 # VS Code
 .vscode/
