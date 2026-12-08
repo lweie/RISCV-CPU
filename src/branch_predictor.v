@@ -2,6 +2,7 @@
 module branch_predictor (
     input  wire        clk,
     input  wire        reset,
+    input  wire        static_branches,
 
     input  wire [31:0] lookup_pc,
     input  wire [31:0] lookup_instr,
@@ -56,7 +57,7 @@ module branch_predictor (
                 predicted_next_pc = lookup_pc + jal_imm;
             end
             7'b1100011: begin // Conditional Branch
-                if (btb_hit && bht[lookup_index][1]) begin
+                if (!static_branches && btb_hit && bht[lookup_index][1]) begin
                     predicted_taken   = 1'b1;
                     predicted_target  = btb_target[lookup_index];
                     predicted_next_pc = btb_target[lookup_index];

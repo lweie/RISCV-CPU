@@ -1,5 +1,6 @@
 module basys3_vga_top #(
-    parameter MEM_INIT_FILE = "keyboard_vga.hex"
+    parameter MEM_INIT_FILE = "keyboard_vga.hex",
+    parameter ARCADE_MODE = 0
 ) (
     input wire clk_100,
     input wire rst,
@@ -29,6 +30,17 @@ module basys3_vga_top #(
   wire pixel_reset = reset_sync[1];
 
   // CPU, UART and VGA share the 25.2 MHz pixel clock.
+  generate if (ARCADE_MODE) begin : arcade
+    // Do not feed the asynchronously asserted reset synchronizer directly
+    // into a BRAM write-enable path. Both BRAMs see a clocked reset request.
+    reg arcade_reset = 1'b1;
+    always @(posedge pixel_clk) arcade_reset <= pixel_reset;
+    arcade_soc #(.MEM_INIT_FILE(MEM_INIT_FILE)) u_system (
+        .clk(pixel_clk), .reset(arcade_reset), .uart_rx(uart_rx),
+        .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b),
+        .vga_hs(vga_hs), .vga_vs(vga_vs)
+    );
+  end else begin : tiles
   soc_vga_top #(
       .MEM_INIT_FILE(MEM_INIT_FILE),
       .RAM_BYTES(16384)
@@ -44,4 +56,5 @@ module basys3_vga_top #(
       .vga_hs(vga_hs),
       .vga_vs(vga_vs)
   );
+  end endgenerate
 endmodule

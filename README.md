@@ -2,9 +2,32 @@
 
 本项目实现了一个使用纯Verilog-2001编写的32位RISC-V处理器核心。处理器采用经典的IF（取指）→ ID（译码）→ EX（执行）→ MEM（访存）→ WB（写回）五级流水线，在原有RV32I基础上增加了完整RV32M整数乘除法、64项BHT+BTB动态分支预测和误预测恢复。
 
-`core` 的取指端口和数据端口共享主存。Basys 3 演示通过 UART 接收电脑发来的字符，RV32IM 程序读取字符并更新 VGA 图块。屏幕显示蓝色背景和一个红色方块，每收到一个方向字符移动一格。
+`core` 的取指端口和数据端口共享主存。Basys 3 有两个可独立构建的演示。选择 `arcade` 运行双人坦克、单人卡牌、CPU 性能对照和串口加载器。选择 `default` 保留蓝底红方块和 ASCII 键盘测试。两者使用不同的电脑端输入协议。
 
-## Basys 3 实物验收
+## RV32 Arcade 街机版
+
+![复古主菜单的 VGA 仿真输出](docs/arcade/menu.png)
+
+在仓库根目录用 Vivado 2023.2 执行下列命令。工程输出目录应当是一个新的短路径。已提供 [RV32IM 固件](software/arcade/arcade.hex)，可直接构建位流。
+
+```powershell
+vivado -mode batch -source fpga/create_project.tcl -tclargs . arcade D:/rv_arcade bit
+```
+
+1. 用 Micro-USB 数据线连接电脑与 Basys 3 的 J4，接好 VGA 显示器并上电。在 Hardware Manager 中打开目标，给 `xc7a35t` 下载 `D:/rv_arcade/basys3_vga_top.bit`。
+2. 在 Windows 双击 [arcade.cmd](software/arcade/host/arcade.cmd)，输入板卡 COM 口并保持控制窗口在前台。使用带 Tk 的 Python 3.9 或更高版本，无需第三方包。
+3. 用 W/S 或上下方向键选择，回车进入，Esc 回菜单。游戏内空格暂停和继续，R 重开。板上中央按钮复位回首项。
+
+| 菜单 | 操作与验收重点 |
+| --- | --- |
+| [TANK BATTLE](docs/arcade/tanks.png) | 一人用 W/S 前后移动、A/D 转向、F 动作。另一人用 ↑/↓ 前后移动、←/→ 转向、右 Ctrl 动作。每轮 90 秒，先赢两轮获胜，回车继续。 |
+| [SLAY THE SPIRE](docs/arcade/cards.png) | 回车开始，A/D 选牌，F 或回车确认，S 结束回合。打完前两关可选择强化，共三关。 |
+| [CPU TEST](docs/arcade/perf.png) | 自动运行四组求和与 RV32M 乘除检查。四组应均为 5050，乘除应显示 PASS。回车复跑。 |
+| [UART LOADER](docs/arcade/loader.png) | 看到 READY 后在控制窗口按 F9，选择按地址 `0x5000` 链接的可信程序。随包示例 `sample.bin` 应显示 RETURN 5050。 |
+
+两款游戏都由 RV32IM 执行 C 代码，硬件负责 VGA 扫描和绘图。上面的图片由实际固件状态经 RTL 回放生成。查看[固件、地址映射及验收步骤](software/arcade/README.md)、[电脑端说明](software/arcade/host/README.md)和[工作日志](WORKLOG.md)。
+
+## Basys 3 红方块版实物验收
 
 板卡型号为 **Basys 3 / XC7A35T-1CPG236C**。电脑键盘接在电脑上，按键由串口程序转发给 FPGA。开发板通过 VGA 线连接带 VGA 输入的显示器。
 
@@ -224,6 +247,7 @@ mispredict     = predicted_next_pc != actual_next_pc
 RISCV-CPU/
 ├── README.md                # 项目说明
 ├── src/
+│   ├── arcade/             # 街机 SoC、双口 BRAM、VGA 字符与游戏渲染
 │   ├── soc/
 │   │   ├── memory_map.vh    # RTL地址映射
 │   │   ├── mmio_interconnect.v # Data Port地址译码和读数据选择
@@ -246,6 +270,7 @@ RISCV-CPU/
 ├── sim/                     # 仿真入口、CPU 与 VGA 联合测试
 ├── tb/                      # UART 独立测试
 └── software/
+    ├── arcade/              # 街机固件、游戏规则、性能测试、串口工具
     ├── keyboard_vga.S       # 红块控制程序，配套同名 HEX
     ├── keyboard.ps1         # Windows 逐键串口发送工具
     ├── Makefile             # RV32IM裸机构建入口

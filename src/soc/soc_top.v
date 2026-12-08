@@ -39,6 +39,7 @@ module soc_top #(
     assign vga_fb_rdata   = 32'b0;
 
     core u_core (
+        .static_branches(1'b0), .cold_predictor(1'b0), .perf_events(),
         .clk        (clk),
         .reset      (reset),
         .imem_addr  (imem_addr),

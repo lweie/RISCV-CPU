@@ -34,6 +34,7 @@ module soc_vga_top #(
   wire [31:0] vga_fb_rdata;
 
   core u_core (
+      .static_branches(1'b0), .cold_predictor(1'b0), .perf_events(),
       .clk(cpu_clk),
       .reset(cpu_reset),
       .imem_addr(imem_addr),

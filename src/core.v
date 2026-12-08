@@ -1,5 +1,7 @@
 // 五级流水线RV32IM处理器核心模块
-module core (
+module core #(
+    parameter ENABLE_PROFILING = 0
+) (
     input  wire        clk,
     input  wire        reset,
 
@@ -10,7 +12,12 @@ module core (
     output wire [31:0] dmem_addr,
     output wire [31:0] dmem_wdata,
     output wire [3:0]  dmem_wstrb,
-    input  wire [31:0] dmem_rdata
+    input  wire [31:0] dmem_rdata,
+
+    // Optional counter taps. The default core always predicts normally.
+    input  wire        static_branches,
+    input  wire        cold_predictor,
+    output wire [4:0]  perf_events
 );
 
     // IF/ID流水寄存器
@@ -113,9 +120,13 @@ module core (
     assign flush          = redirect_valid;
     assign pipeline_stall = divider_stall || load_use_stall;
 
+    wire conditional = predictor_update_valid && (predictor_update_type == 2'b01);
+    assign perf_events = {divider_stall, load_use_stall, conditional && redirect_valid,
+                          conditional, mem_wb_valid};
     branch_predictor u_branch_predictor (
         .clk               (clk),
-        .reset             (reset),
+        .reset             (reset || (ENABLE_PROFILING && cold_predictor)),
+        .static_branches   (ENABLE_PROFILING && static_branches),
         .lookup_pc         (fetch_pc),
         .lookup_instr      (imem_rdata),
         .predicted_taken   (predicted_taken),

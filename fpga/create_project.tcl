@@ -1,5 +1,5 @@
 # Vivado 2023.2, Basys 3. All arguments are optional, in this order:
-#   -tclargs <repo> <program.hex|default> <project_dir> <project|bit>
+#   -tclargs <repo> <program.hex|default|arcade> <project_dir> <project|bit>
 # Example from the repo root, using a short Windows output path:
 #   vivado -mode batch -source fpga/create_project.tcl -tclargs . default D:/b3 bit
 set root [file normalize [file join [file dirname [info script]] ..]]
@@ -8,14 +8,18 @@ set demo [file join $root software keyboard_vga.hex]
 set program $demo
 set out [file join $root fpga build basys3_vga]
 set mode project
+set arcade 0
 if {$argc > 0} {set repo [file normalize [lindex $argv 0]]}
-if {$argc > 1 && [lindex $argv 1] ni {default ""}} {
+if {$argc > 1 && [lindex $argv 1] eq "arcade"} {
+    set arcade 1
+    set program [file join $repo software arcade arcade.hex]
+} elseif {$argc > 1 && [lindex $argv 1] ni {default ""}} {
     set program [file normalize [lindex $argv 1]]
 }
 if {$argc > 2} {set out [file normalize [lindex $argv 2]]}
 if {$argc > 3} {set mode [lindex $argv 3]}
 if {$argc > 4 || $mode ni {project bit}} {
-    error "Usage: -tclargs <repo> <program.hex|default> <project_dir> <project|bit>"
+    error "Usage: -tclargs <repo> <program.hex|default|arcade> <project_dir> <project|bit>"
 }
 if {[file exists [file join $out basys3_vga.xpr]]} {
     error "Project already exists. Use a fresh project directory: $out"
@@ -39,7 +43,7 @@ foreach token [regexp -all -inline {\S+} $image] {
     if {![regexp {^[0-9a-fA-F]{1,8}$} $token]} {
         error "Invalid 32-bit HEX word in $program: $token"
     }
-    if {$index < 0 || $index >= 4096} {error "Program exceeds Basys 3 RAM (16 KiB): $program"}
+    if {$index < 0 || $index >= ($arcade ? 5120 : 4096)} {error "Program exceeds the selected firmware region: $program"}
     incr index
     incr words
 }
@@ -57,6 +61,9 @@ foreach name {core.v IF.v ID.v EX.v MEM.v WB.v multiplier.v divider.v branch_pre
 foreach name {soc_vga_top.v mmio_interconnect.v main_memory.v uart_mmio.v vga_tile_slave.v} {
     lappend sources [file join $root src soc $name]
 }
+if {$arcade} {
+    lappend sources {*}[glob [file join $repo src arcade *.v]]
+}
 add_files -norecurse $sources
 add_files -fileset constrs_1 -norecurse [list [file join $root fpga basys3_vga.xdc]]
 set_property top basys3_vga_top $rtl
@@ -71,7 +78,7 @@ proc add_image {fileset path} {
 }
 add_image sources_1 $program
 if {$program ne $demo} {
-    set_property generic [list "MEM_INIT_FILE=[file tail $program]"] $rtl
+    set_property generic [list "MEM_INIT_FILE=[file tail $program]" "ARCADE_MODE=$arcade"] $rtl
     if {[file tail $program] ne [file tail $demo]} {add_image sim_1 $demo}
 }
 if {[file tail $program] ne "cpu_smoke.hex"} {
@@ -80,7 +87,12 @@ if {[file tail $program] ne "cpu_smoke.hex"} {
 foreach name {tb_vga_tile_slave.sv tb_soc_vga_top.sv tb_keyboard_vga.sv} {
     add_files -fileset sim_1 -norecurse [list [file join $root sim $name]]
 }
-set_property top tb_keyboard_vga $sim
+if {$arcade} {
+    add_files -fileset sim_1 -norecurse [list [file join $repo sim tb_arcade.sv]]
+    set_property top tb_arcade $sim
+} else {
+    set_property top tb_keyboard_vga $sim
+}
 set_property xsim.simulate.runtime all $sim
 
 create_ip -name clk_wiz -vendor xilinx.com -library ip -version 6.0 -module_name clk_wiz_0
