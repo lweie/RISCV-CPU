@@ -6,7 +6,7 @@
 
 > **[RV32 Arcade 软件使用说明](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md)**　双人坦克、单人卡牌、CPU 评测与 UART 程序加载位于 [街机分支](https://github.com/lweie/RISCV-CPU/tree/feature/rv32-arcade-v2)。[CPU TEST](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md#cpu-test) 可查看五项计算耗时，按左右键切换到流水线对照。[坦克大战结算](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md#整场结算)显示最终比分、平局数和比赛用时。说明内附验收包和 VGA 截图。下文的接线与按键对应主分支的红方块演示。
 
-> **街机版下载**　[完整验收包 v2.2 RC3](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc3/releases/RV32-Arcade-v2.2-rc3-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/main/software/arcade/sample.bin)。仓库中的 [`software/arcade/sample.bin`](software/arcade/sample.bin) 是同一份 24 字节示例。使用街机版位流，进入 UART LOADER 后按 F9 发送，预期显示 `RETURN 5050`。[普通弹首次反弹后可击中自己](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md#普通弹与友伤)。从旧版升级需重新下载 RC3 位流。P2 动作键为小键盘 1（开启 Num Lock）或逗号键 `,`。
+> **街机版下载**　[完整验收包 v2.2 RC4](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc4/releases/RV32-Arcade-v2.2-rc4-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/main/software/arcade/sample.bin)。仓库中的 [`software/arcade/sample.bin`](software/arcade/sample.bin) 是同一份 24 字节示例。使用街机版位流，进入 UART LOADER 后按 F9 发送，预期显示 `RETURN 5050`。[普通弹和 RAY 首次反弹后都能击中自己](https://github.com/lweie/RISCV-CPU/blob/feature/rv32-arcade-v2/docs/arcade/README.md#普通弹与友伤)。从旧版升级需重新下载 RC4 位流。P2 动作键为小键盘 1（开启 Num Lock）或逗号键 `,`。
 
 ## Basys 3 实物验收
 
