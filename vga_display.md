@@ -14,7 +14,7 @@
 
 当前先以整块纯色作为基础版本交付。后续确定具体显示需求后，再考虑增加图案、文字或Sprite等功能。
 
-当前板级顶层中CPU与VGA均使用25.2 MHz时钟，后续可能根据项目要求统一调整。
+板级顶层中 CPU、UART 与 VGA 共用 25.2 MHz 时钟。演示固件在每次启动时清屏并画出红块。按 WASD 移动，按 R 回中。
 
 ---
 
@@ -45,7 +45,8 @@ VGA按像素时钟读取图块编号，坐标和可见标志同步延迟一拍�
 ```text
 src/soc/
     vga_tile_slave.v        # 图块读写、扫描和颜色输出
-    soc_vga_top.v           # 连接原CPU、主存、MMIO与VGA
+    soc_vga_top.v           # 连接 CPU、主存、MMIO、UART 与 VGA
+    uart_mmio.v             # UART 接收器、FIFO 和寄存器
 fpga/
     basys3_vga_top.v        # 板级时钟、复位和完整系统入口
     basys3_vga.xdc          # Basys 3引脚与时钟约束
@@ -53,27 +54,26 @@ fpga/
 sim/
     tb_vga_tile_slave.sv    # VGA独立验证
     tb_soc_vga_top.sv       # CPU与VGA对接验证
+    tb_keyboard_vga.sv      # 串口输入到屏幕像素的程序级验证
     cpu_smoke.S            # VGA接口测试汇编
     cpu_smoke.hex          # 对应机器码
 ```
 
-`soc_vga_top`直接实例化原有`core`、`main_memory`和`mmio_interconnect`，将VGA实际读数据接回互连，不再套用外设读数据固定为0的原`soc_top`。键盘等其他外设尚未接入本连接层，留待联合对接。
+`soc_vga_top` 将 UART 和图块读数据接回 `mmio_interconnect`。CPU 在 `0x1000_0000` 轮询 UART，并通过图块区控制显示。独立 Keyboard、Timer 和 VGA CTRL 窗口仍为预留。
 
 ---
 
 ## 🛠️ 工程与程序
 
-使用Vivado 2019.1，在仓库根目录执行：
+使用 Vivado 2023.2，在仓库根目录执行以下命令创建工程。
 
 ```text
 vivado -mode batch -source fpga/create_project.tcl
 ```
 
-生成工程位于`fpga/build/basys3_vga/basys3_vga.xpr`，硬件顶层为`basys3_vga_top`，默认仿真顶层为`tb_soc_vga_top`。同名工程已存在时脚本会停止，直接打开现有工程即可。
+生成工程位于 `fpga/build/basys3_vga/basys3_vga.xpr`，硬件顶层为 `basys3_vga_top`，默认仿真顶层为 `tb_keyboard_vga`。同名工程已存在时脚本会停止，可直接打开已有工程。
 
-`create_project.tcl`主要用于自动创建工程、添加源码与约束、配置Clocking Wizard，不自动执行整机综合、实现或生成位流。作为辅助脚本保留，尚未逐行学习和人工复核。
-
-上板程序路径通过`MEM_INIT_FILE`传给原主存，默认不加载程序。脚本可通过`-tclargs <CPU仓库路径> <程序HEX路径>`指定；未指定时，上板不会自动运行`cpu_smoke.hex`。需要CPU改变画面时，由系统集成指定相应程序。
+默认镜像为 `software/keyboard_vga.hex`，板级主存为 16 KiB。要自动生成位流，在命令后加 `-tclargs . default D:/b3_demo bit`，也可用自定义 HEX 路径替换 `default`。接线与验收步骤见[主 README](README.md#basys-3-实物验收)。
 
 联合仿真`tb_soc_vga_top`会加载`sim/cpu_smoke.hex`测试CPU与VGA读写。`cpu_smoke.S`是对应的汇编源程序，工程脚本不自动汇编；修改指令后需同步更新HEX和仿真预期结果。
 
@@ -83,5 +83,5 @@ vivado -mode batch -source fpga/create_project.tcl
 
 - 保留的两个测试平台已适配当前接口，并在Vivado 2019.1通过仿真及重复Run All检查，覆盖总线读写、地址边界、整帧输出、复位，以及真实CPU的SB/SH/SW和LB/LBU/LH/LHU/LW。
 - 测试汇编与HEX已同步更新，四份仿真验证文件已复核修改并验证，VGA核心综合等已通过。
-- 当前版本尚未完成整机实现、时序收敛和键盘、CPU、VGA联合上板验证。
+- 当前 Basys 3 工程已完成 Vivado 2023.2 整机实现、时序检查和位流生成。电脑键盘、CPU 与 VGA 联动通过 RTL 仿真，实物表现待板上核验。
 - 图案ROM、文字、Sprite及VGA控制寄存器尚未实现，显示能力后续按功能要求增强。

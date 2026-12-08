@@ -38,7 +38,9 @@ SECTIONS
     } > RAM
 
     _end = .;
-    _stack_top = ORIGIN(RAM) + LENGTH(RAM);
+    /* A board may reserve only the low part of RAM. Keep the overflow
+       assertion below tied to the actual stack location. */
+    PROVIDE(_stack_top = ORIGIN(RAM) + LENGTH(RAM));
     _stack_bottom = _stack_top - STACK_SIZE;
 
     ASSERT(_end <= _stack_bottom, "program sections overlap the stack")

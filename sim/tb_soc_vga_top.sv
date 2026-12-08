@@ -19,7 +19,8 @@ module tb_soc_vga_top;
     always #19.841 begin
         pixel_clk=~pixel_clk;
     end
-    soc_vga_top #(.MEM_INIT_FILE("cpu_smoke.hex")) dut(
+    soc_vga_top #(.MEM_INIT_FILE("cpu_smoke.hex"), .CLK_HZ(100_000_000)) dut(
+        .uart_rx(1'b1),
         .cpu_clk(cpu_clk),
         .pixel_clk(pixel_clk),
         .cpu_reset(cpu_reset),

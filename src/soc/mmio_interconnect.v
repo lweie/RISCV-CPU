@@ -1,7 +1,9 @@
 `include "memory_map.vh"
 
 // Data Port地址译码和读数据选择
-module mmio_interconnect (
+module mmio_interconnect #(
+    parameter integer RAM_BYTES = `RAM_SIZE
+) (
     input  wire        cpu_valid,
     input  wire [31:0] cpu_addr,
     input  wire [31:0] cpu_wdata,
@@ -27,7 +29,7 @@ module mmio_interconnect (
     input  wire [31:0] vga_fb_rdata
 );
 
-    assign ram_sel = cpu_valid && (cpu_addr < `RAM_END);
+    assign ram_sel = cpu_valid && (cpu_addr < RAM_BYTES);
     assign uart_sel = cpu_valid &&
                       (cpu_addr >= `UART_BASE) && (cpu_addr < `UART_END);
     assign timer_sel = cpu_valid &&

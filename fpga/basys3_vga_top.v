@@ -1,8 +1,9 @@
 module basys3_vga_top #(
-    parameter MEM_INIT_FILE = ""
+    parameter MEM_INIT_FILE = "keyboard_vga.hex"
 ) (
     input wire clk_100,
     input wire rst,
+    input wire uart_rx,
     output wire [3:0] vga_r,
     output wire [3:0] vga_g,
     output wire [3:0] vga_b,
@@ -18,6 +19,7 @@ module basys3_vga_top #(
       .locked(locked)
   );
 
+  // Assert immediately on loss of lock, release on two stable clock edges.
   wire reset_request = rst | ~locked;
   (* ASYNC_REG = "TRUE" *) reg [1:0] reset_sync;
   always @(posedge pixel_clk or posedge reset_request) begin
@@ -25,16 +27,17 @@ module basys3_vga_top #(
     else reset_sync <= {reset_sync[0], 1'b0};
   end
   wire pixel_reset = reset_sync[1];
-  wire cpu_clk = pixel_clk;
-  wire cpu_reset = pixel_reset;
 
+  // CPU, UART and VGA share the 25.2 MHz pixel clock.
   soc_vga_top #(
-      .MEM_INIT_FILE(MEM_INIT_FILE)
+      .MEM_INIT_FILE(MEM_INIT_FILE),
+      .RAM_BYTES(16384)
   ) u_system (
-      .cpu_clk(cpu_clk),
+      .cpu_clk(pixel_clk),
       .pixel_clk(pixel_clk),
-      .cpu_reset(cpu_reset),
+      .cpu_reset(pixel_reset),
       .pixel_reset(pixel_reset),
+      .uart_rx(uart_rx),
       .vga_r(vga_r),
       .vga_g(vga_g),
       .vga_b(vga_b),

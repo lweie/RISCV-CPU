@@ -5,9 +5,15 @@
 
 /* 修改地址映射时必须同步更新src/soc/memory_map.vh。 */
 #define RAM_BASE       0x00000000u
+#ifndef RAM_SIZE
 #define RAM_SIZE       0x00010000u
+#endif
 #define UART_BASE      0x10000000u
 #define UART_SIZE      0x00001000u
+#define UART_STATUS    (UART_BASE + 0x00u)
+#define UART_RX_DATA   (UART_BASE + 0x04u)
+#define UART_RX_POP    (UART_BASE + 0x08u)
+#define UART_ERROR_CLEAR (UART_BASE + 0x0cu)
 #define TIMER_BASE     0x10001000u
 #define TIMER_SIZE     0x00001000u
 #define KEYBOARD_BASE  0x10002000u

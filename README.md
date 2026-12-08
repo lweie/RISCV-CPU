@@ -2,7 +2,56 @@
 
 本项目实现了一个使用纯Verilog-2001编写的32位RISC-V处理器核心。处理器采用经典的IF（取指）→ ID（译码）→ EX（执行）→ MEM（访存）→ WB（写回）五级流水线，在原有RV32I基础上增加了完整RV32M整数乘除法、64项BHT+BTB动态分支预测和误预测恢复。
 
-`core`内部继续采用分离的Instruction Memory和Data Memory接口；新增的`src/soc`层将两者接入统一Main RAM，并对Data Port完成MMIO地址译码。当前SoC不包含Cache、MMU、CSR、中断和外部总线握手，UART、Timer、Keyboard与VGA仅预留地址窗口。
+`core` 的取指端口和数据端口共享主存。Basys 3 演示通过 UART 接收电脑发来的字符，RV32IM 程序读取字符并更新 VGA 图块。屏幕显示蓝色背景和一个红色方块，每收到一个方向字符移动一格。
+
+## Basys 3 实物验收
+
+板卡型号为 **Basys 3 / XC7A35T-1CPG236C**。电脑键盘接在电脑上，按键由串口程序转发给 FPGA。开发板通过 VGA 线连接带 VGA 输入的显示器。
+
+### 生成位流
+
+已有 `basys3_vga_top.bit` 时直接进入下一节。自行构建时，在 Vivado 2023.2 命令行进入仓库根目录，指定一个新的短路径工程目录。仓库已包含演示程序的 [HEX 镜像](software/keyboard_vga.hex)，构建位流只需 Vivado。
+
+```text
+vivado -mode batch -source fpga/create_project.tcl -tclargs . default D:/b3_demo bit
+```
+
+看到 `BITSTREAM_READY` 后，取 `D:/b3_demo/basys3_vga_top.bit`。同一目录下的 `timing_summary.rpt` 和 `utilization.rpt` 记录布线后时序与资源。将最后的 `bit` 换成 `project` 可只建立工程，默认仿真顶层为 `tb_keyboard_vga`。重复构建可换一个新目录，或打开原工程重新运行。
+
+### 接线、下载和按键
+
+1. 用 Micro-USB **数据线**连接电脑与开发板的 **J4 / PROG**，选择 USB 供电并开机。接好 VGA 线，将显示器输入切到 VGA。
+2. 在 Vivado 的 Hardware Manager 中选择 **Open Target → Auto Connect**，在 `xc7a35t` 上选择 **Program Device**，载入 `basys3_vga_top.bit`。下载后应出现蓝底、中央一块红色方块。JTAG 下载在断电后失效。
+3. 查看 Windows 设备管理器「端口 (COM 和 LPT)」中插入开发板时出现的 USB Serial Port。在仓库根目录打开 PowerShell，按实际端口替换 `COM5`，保持控制台在前台。
+
+```powershell
+.\software\keyboard.ps1 -Port COM5
+```
+
+也可用任意串口终端，设置为 **115200、8 位数据、无校验、1 位停止位、无流控**，选择按键立即发送 ASCII。一次只用一个程序打开串口。演示只接收字符，操作结果在 VGA 显示器上观察。
+
+| 操作 | 预期现象 |
+| --- | --- |
+| 下载完成或按下并松开板上中央按钮 BTNC | 红块回到图块坐标 (20, 15)，左上角像素为 (320, 240) |
+| 依次按 W、A、S、D | 依次上、左、下、右各移动 16 像素，原位置恢复蓝色，最终回到起点 |
+| 连续按同一方向直至边缘，再按一次 | 方块停在边缘，屏幕上始终只有一个红块 |
+| 按 X，再按 R | X 保持位置，R 回到中央，大小写均可 |
+| 在 PowerShell 控制台按 Esc | 关闭串口并退出控制程序 |
+
+若有画面但按键无响应，先核对插拔时新增的 COM 口、终端焦点和逐键发送设置。若只有蓝底，检查综合日志是否成功读入 `keyboard_vga.hex`，确认下载的是本次工程生成的位流。板上 USB-A 口直插键盘使用另一种接口。
+
+### 硬件和软件如何配合
+
+- 板载 100 MHz 经 Clocking Wizard 产生 25.2 MHz，CPU、UART 和 VGA 共享该时钟。UART 通过 B18 接收 115200 波特率的 8N1 数据，接收队列深度为 16 字节。
+- [演示程序](software/keyboard_vga.S) 从地址 0 启动，先清屏，再轮询 `0x1000_0000` 的 bit 0。非空时读取 `+4` 的队首字符，并向 `+8` 执行一次整字写完成出队。状态字的 bit 1、2、3 分别表示已满、溢出、帧错误，位 12 至 8 为队列长度。向 `+12` 整字写 1 或 2 分别清除溢出或帧错误。
+- 图块地址为 `0x2000_0000 + y * 40 + x`，左上角为 (0, 0)。每格 16×16 像素，编号 0、1、2 对应蓝、绿、红。程序用两次 `SB` 清除旧位置并绘制新位置。显示时序和多字节访问见 [VGA 说明](vga_display.md)。
+- Basys 3 使用 **16 KiB** 零等待读写主存，取指、数据访问和 RAM 片选使用相同的容量上限。通用 `soc_top` 默认使用 64 KiB。自定义 C 程序按 [板级链接配置](software/README.md) 构建。
+
+### 复跑测试
+
+安装 Python 3 和 Icarus Verilog，确保 `iverilog`、`vvp` 在 PATH 中，在仓库根目录执行 `python sim/run.py`。脚本依次运行 UART 接收与 FIFO、VGA 整帧扫描、CPU 访存和键盘控制四项测试。最后的 `PASS_KEYBOARD_VGA` 覆盖串口波形、真实 CPU 执行、四个方向及边界、无关按键、回中、RGB 输出和热复位。短 HEX 载入时 Icarus 可能提示未填满主存，其余地址已由 RTL 初始化为零。
+
+2026-12-08 使用 Vivado 2023.2 在 `xc7a35tcpg236-1` 上完成综合、布局布线和位流生成。25.2 MHz 配置下，布线后 WNS 为 +13.505 ns，WHS 为 +0.029 ns，最小脉宽裕量为 +3.000 ns，内部未约束端点为 0。Slice LUT 使用 10,041 / 20,800，其中存储用 LUT 为 4,458 / 9,600。位流 DRC 为 0 个错误，48 个 DSP 流水化建议。四项 Icarus 仿真通过。实物显示和按键响应待按上表核验。
 
 ---
 
@@ -178,7 +227,10 @@ RISCV-CPU/
 │   ├── soc/
 │   │   ├── memory_map.vh    # RTL地址映射
 │   │   ├── mmio_interconnect.v # Data Port地址译码和读数据选择
-│   │   ├── main_memory.v    # IF/Data共享的64 KiB Main RAM
+│   │   ├── main_memory.v    # IF/Data 共享主存，容量可配置
+│   │   ├── uart_mmio.v      # UART 接收、FIFO 和寄存器
+│   │   ├── vga_tile_slave.v # 图块存储与 VGA 扫描
+│   │   ├── soc_vga_top.v    # CPU、主存、UART 和 VGA
 │   │   └── soc_top.v        # CPU、Main RAM和Interconnect顶层
 │   │
 │   ├── core.v               # CPU顶层和结构级连接
@@ -190,9 +242,14 @@ RISCV-CPU/
 │   ├── multiplier.v         # RV32M组合乘法器
 │   ├── divider.v            # RV32M多周期迭代除法器
 │   └── branch_predictor.v   # 64项BHT和BTB
+├── fpga/                    # Basys 3 顶层、约束、Vivado 工程脚本
+├── sim/                     # 仿真入口、CPU 与 VGA 联合测试
+├── tb/                      # UART 独立测试
 └── software/
+    ├── keyboard_vga.S       # 红块控制程序，配套同名 HEX
+    ├── keyboard.ps1         # Windows 逐键串口发送工具
     ├── Makefile             # RV32IM裸机构建入口
-    ├── linker.ld            # 64 KiB RAM链接布局
+    ├── linker.ld            # 默认 64 KiB，Basys 3 使用 16 KiB
     ├── start.S              # Reset入口和最小启动代码
     ├── main.c               # 最小C程序
     ├── include/mmio.h       # 软件侧MMIO地址定义
@@ -276,7 +333,7 @@ core
                        └───────────────── VGA FB window
 ```
 
-Instruction Port和RAM Data Port访问`main_memory.v`中的同一数组。外设窗口当前只输出Select及共享的地址、写数据和byte strobe，读数据固定为0，写入不产生副作用。
+Instruction Port 和 RAM Data Port 访问 `main_memory.v` 中的同一数组。基础顶层 `soc_top` 导出片选和共享总线，外设读回为零。板级顶层 `basys3_vga_top` 使用 `soc_vga_top`，把 UART 和 VGA 的读回数据接入互连。
 
 Reset为高有效同步复位。复位时PC、Pipeline valid、Divider状态、BHT和BTB均回到初始状态。
 
@@ -286,12 +343,12 @@ Reset为高有效同步复位。复位时PC、Pipeline valid、Divider状态、B
 
 | 区域 | 起始地址 | 结束地址 | 大小 | 当前状态 |
 | --- | --- | --- | --- | --- |
-| Main RAM | `0x0000_0000` | `0x0000_FFFF` | 64 KiB | 已实现 |
-| UART | `0x1000_0000` | `0x1000_0FFF` | 4 KiB | 仅预留译码 |
+| Main RAM | `0x0000_0000` | `0x0000_FFFF` | 64 KiB | Basys 3 实现前 16 KiB，末地址为 `0x0000_3FFF` |
+| UART | `0x1000_0000` | `0x1000_0FFF` | 4 KiB | 板级接收寄存器位于 +0、+4、+8、+12 |
 | Timer | `0x1000_1000` | `0x1000_1FFF` | 4 KiB | 仅预留译码 |
 | Keyboard | `0x1000_2000` | `0x1000_2FFF` | 4 KiB | 仅预留译码 |
 | VGA CTRL | `0x1000_3000` | `0x1000_3FFF` | 4 KiB | 仅预留译码 |
-| VGA Framebuffer | `0x2000_0000` | `0x2001_FFFF` | 128 KiB | 仅预留译码 |
+| VGA Framebuffer | `0x2000_0000` | `0x2001_FFFF` | 128 KiB | 板级实现前 1200 字节，末地址为 `0x2000_04AF` |
 
 RTL地址常量集中在`src/soc/memory_map.vh`，软件侧镜像位于`software/include/mmio.h`。修改地址映射时应同时更新两处。未映射地址读取返回0，写入不选中任何Slave。
 
@@ -347,7 +404,7 @@ HEX每行保存一个little-endian 32位word，可由`main_memory.v`的`$readmem
 - ✅ Data Port有效访问指示`dmem_valid`
 - ✅ 统一Memory Map和MMIO Interconnect
 - ✅ 64 KiB IF/Data共享Main RAM
-- ✅ UART、Timer、Keyboard和VGA地址窗口预留
+- ✅ Basys 3 UART 接收、VGA 图块读写及键盘控制固件
 - ✅ RV32IM Bare-metal C启动、链接和HEX转换环境
 
 ### 已执行检查
@@ -410,7 +467,7 @@ iverilog -g2001 -Wall -s core -tnull \
 - 不支持FENCE、ECALL、EBREAK和CSR指令
 - 不支持A/F/D/C/V等扩展
 - 不包含异常、中断和特权级处理
-- UART、Timer、Keyboard和VGA尚未实现实际寄存器或存储，仅完成地址译码
+- Timer、独立 Keyboard 和 VGA CTRL 仅预留地址窗口。电脑键盘走 UART，显示使用 VGA Framebuffer
 - 不包含AXI、Wishbone、MMU、TLB和Cache
 - 分支预测器不包含RAS、GShare、Tournament或TAGE
 - 不处理非法指令异常，未支持编码作为无效流水项处理
@@ -420,17 +477,15 @@ iverilog -g2001 -Wall -s core -tnull \
 - Instruction Port只从Main RAM取指，不允许从MMIO区域执行代码
 - Divider固定执行32轮迭代，当前没有提前结束优化
 - Bare-metal构建需要另行安装`riscv32-unknown-elf-`或兼容的RISC-V GCC工具链
-- 当前仍缺少完整SoC程序级Testbench、外设模型和差分测试
+- 程序级回归覆盖 VGA 和 UART，仍缺少与指令集参考模型的差分测试
 
 ---
 
 ## 🎯 后续优化方向
 
-1. 建立能够加载`program.hex`的SoC程序级Testbench
-2. 在预留Select端口后接入UART、Timer、Keyboard和VGA Slave
+1. 增加更多裸机 C 程序的系统级回归
+2. 在预留接口上接入 Timer
 3. 增加RISC-V汇编测试与参考模型比对
 4. 统计BHT/BTB命中率和Misprediction率
 5. 为Divider增加前导零检测或提前结束
-6. 完成FPGA RAM适配、综合、资源占用和时序检查
-
-当前项目保持经典五级流水CPU边界，在Core之外完成了统一Main RAM、MMIO地址空间和Bare-metal C构建链路，为后续逐个接入实际外设提供了稳定接口。
+6. 增加同步 Block RAM 访问时序支持，扩大板上可用主存

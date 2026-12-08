@@ -32,8 +32,8 @@ module uart_rx #(
     localparam [COUNT_BITS-1:0] BIT_LAST = BIT_CYCLES - 1;
     localparam [2:0] IDLE = 0, START = 1, DATA = 2, STOP = 3, WAIT_HIGH = 4;
 
-    reg rx_meta;
-    reg rx_sync;  //两级同步避免亚稳态
+    (* ASYNC_REG = "TRUE" *) reg rx_meta;
+    (* ASYNC_REG = "TRUE" *) reg rx_sync;
     reg [2:0] state;
     reg [COUNT_BITS-1:0] count;
     reg [2:0] bit_index;  //下次采样写入位置索引

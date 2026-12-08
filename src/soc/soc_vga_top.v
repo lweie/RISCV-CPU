@@ -1,6 +1,8 @@
 `include "memory_map.vh"
 module soc_vga_top #(
-    parameter MEM_INIT_FILE = ""
+    parameter MEM_INIT_FILE = "",
+    parameter integer RAM_BYTES = `RAM_SIZE,
+    parameter integer CLK_HZ = 25_200_000
 ) (
     input wire cpu_clk,
     input wire pixel_clk,
@@ -10,7 +12,8 @@ module soc_vga_top #(
     output wire [3:0] vga_g,
     output wire [3:0] vga_b,
     output wire vga_hs,
-    output wire vga_vs
+    output wire vga_vs,
+    input wire uart_rx
 );
   wire fb_sel;
   wire [31:0] peripheral_addr;
@@ -26,6 +29,8 @@ module soc_vga_top #(
   wire [31:0] dmem_rdata;
   wire ram_sel;
   wire [31:0] ram_rdata;
+  wire uart_sel;
+  wire [31:0] uart_rdata;
   wire [31:0] vga_fb_rdata;
 
   core u_core (
@@ -40,14 +45,16 @@ module soc_vga_top #(
       .dmem_rdata(dmem_rdata)
   );
 
-  mmio_interconnect u_mmio_interconnect (
-      .cpu_valid(dmem_valid),
+  mmio_interconnect #(
+      .RAM_BYTES(RAM_BYTES)
+  ) u_mmio_interconnect (
+      .cpu_valid(dmem_valid && !cpu_reset),
       .cpu_addr(dmem_addr),
       .cpu_wdata(dmem_wdata),
       .cpu_wstrb(dmem_wstrb),
       .cpu_rdata(dmem_rdata),
       .ram_sel(ram_sel),
-      .uart_sel(),
+      .uart_sel(uart_sel),
       .timer_sel(),
       .keyboard_sel(),
       .vga_ctrl_sel(),
@@ -56,7 +63,7 @@ module soc_vga_top #(
       .device_wdata(peripheral_wdata),
       .device_wstrb(peripheral_wstrb),
       .ram_rdata(ram_rdata),
-      .uart_rdata(32'd0),
+      .uart_rdata(uart_rdata),
       .timer_rdata(32'd0),
       .keyboard_rdata(32'd0),
       .vga_ctrl_rdata(32'd0),
@@ -64,7 +71,8 @@ module soc_vga_top #(
   );
 
   main_memory #(
-      .INIT_FILE(MEM_INIT_FILE)
+      .INIT_FILE(MEM_INIT_FILE),
+      .RAM_BYTES(RAM_BYTES)
   ) u_main_memory (
       .clk(cpu_clk),
       .imem_addr(imem_addr),
@@ -76,13 +84,27 @@ module soc_vga_top #(
       .dmem_rdata(ram_rdata)
   );
 
+  uart_mmio #(
+      .CLK_HZ(CLK_HZ),
+      .BAUD(115_200)
+  ) u_uart (
+      .clk(cpu_clk),
+      .reset(cpu_reset),
+      .rx(uart_rx),
+      .sel(uart_sel),
+      .offset(peripheral_addr[11:0]),
+      .wdata(peripheral_wdata),
+      .wstrb(peripheral_wstrb),
+      .rdata(uart_rdata)
+  );
+
   vga_tile_slave #(
       .FB_BASE(`VGA_FB_BASE)
   ) u_vga (
       .cpu_clk(cpu_clk),
       .pixel_clk(pixel_clk),
       .pixel_reset(pixel_reset),
-      .fb_sel(fb_sel && !cpu_reset),
+      .fb_sel(fb_sel),
       .bus_addr(peripheral_addr),
       .bus_wdata(peripheral_wdata),
       .bus_wstrb(peripheral_wstrb),
