@@ -12,6 +12,8 @@ void tanks_init(uint32_t seed);
 void tanks_step(uint32_t keys, uint32_t pressed);
 void tanks_draw(volatile uint32_t *v);
 uint32_t tanks_hud(void);
+unsigned tanks_match_ticks(void);
+unsigned tanks_draws(void);
 uint32_t tanks_loadout(unsigned index);
 void cards_init(void);
 void cards_step(uint32_t keys, uint32_t pressed);

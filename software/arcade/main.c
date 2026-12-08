@@ -6,7 +6,7 @@
 #define VIDEO ((volatile uint32_t *)0x10003000)
 #define TEXT ((volatile uint32_t *)0x20000000)
 #define APP ((volatile uint8_t *)0x5000)
-enum { MENU, TANKS, CARDS, BENCH, LOADER };
+enum { MENU, TANKS, CARDS, BENCH, LOADER, RESULTS };
 enum { WHITE, CYAN, GOLD, PINK, DIM, INK, GREEN, BLUE };
 static unsigned mode, choice, paused, keys, pressed, last_packet;
 static unsigned key_phase, key_lo, key_hi;
@@ -14,7 +14,7 @@ static unsigned bytes, length, crc, expected_crc, transfer_frame, status, result
 static unsigned prefix;
 enum { READY, RECEIVING, BAD_SIZE, BAD_CRC, TIMEOUT, RETURNED, SERIAL_ERROR };
 
-static void put(unsigned row, unsigned col, unsigned color, const char *s) {
+static __attribute__((noinline)) void put(unsigned row, unsigned col, unsigned color, const char *s) {
     volatile uint32_t *p = TEXT + 40*row + col;
     while (*s) *p++ = color*256 + (uint8_t)*s++;
 }
@@ -22,11 +22,22 @@ static void clear(unsigned row, unsigned count) {
     volatile uint32_t *p = TEXT + 40*row;
     while (count--) *p++ = 0;
 }
-static void decimal(unsigned row, unsigned col, unsigned color, unsigned value) {
+static __attribute__((noinline)) void decimal(unsigned row, unsigned col, unsigned color, unsigned value) {
     char buf[11], *p = buf + sizeof(buf);
     *--p = 0;
     do { *--p = '0' + value % 10; value /= 10; } while (value);
     put(row, col, color, p);
+}
+// Right-aligned unsigned fixed point. Always include the leading zero.
+static __attribute__((noinline)) void figure(unsigned row, unsigned end, unsigned pen,
+                                              unsigned value, unsigned places) {
+    volatile uint32_t *p=TEXT+40*row+end;
+    unsigned digits=0;
+    do {
+        *p--=pen*256+'0'+value%10;
+        value/=10;
+        if (++digits==places) *p--=pen*256+'.';
+    } while (value || digits<=places);
 }
 static void title(const char *name, unsigned start) {
     put(2, 11, DIM, "RV32IM  /  BASYS 3");
@@ -49,11 +60,10 @@ static void banner(const char *message, const char *hint) {
     put(14, 12, GOLD, message);
     put(15, 12, WHITE, hint);
 }
-static unsigned tank_hud(void) {
-    static const char *const names[] = {"", "P1 WINS ROUND", "P2 WINS ROUND",
-                                        "ROUND DRAW", "P1 WINS MATCH", "P2 WINS MATCH"};
+static unsigned tank_hud(unsigned h) {
+    static const char *const names[] = {"", "P1 WINS ROUND", "P2 WINS ROUND", "ROUND DRAW"};
     static const char *const items[] = {"     ","     ","MINE ","LASER","RAY  ","POWER"};
-    unsigned h = tanks_hud(), state = (h>>16)&255, seconds = h>>24;
+    unsigned state = (h>>16)&255, seconds = h>>24;
     for (unsigned i=0;i<2;++i) {
         unsigned k=tanks_loadout(i), x=i ? 23 : 1, pen=i ? BLUE : GOLD;
         put(0,x,pen,i ? "P2" : "P1");
@@ -65,40 +75,40 @@ static unsigned tank_hud(void) {
     }
     put(0, 17, WHITE, " 00 S");
     decimal(0, 17+(seconds<100)+(seconds<10), WHITE, seconds);
-    if (state) banner(names[state], state>=4 ? "NEW MATCH" : "NEXT ROUND");
+    if (state) banner(names[state], "NEXT ROUND");
     return !!state;
 }
 
-typedef unsigned (*loop_t)(unsigned *, volatile uint32_t *, unsigned);
-extern unsigned sum_plain(unsigned *, volatile uint32_t *, unsigned);
-extern unsigned sum_scheduled(unsigned *, volatile uint32_t *, unsigned);
-extern unsigned check_m(volatile uint32_t *);
-static unsigned numbers[100];
-static void benchmark(void) {
-    title("CPU TEST", 6);
-    put(7, 5, GOLD, "SUM 1 TO 100   /   COLD START");
-    put(10, 3, DIM, "MODE       CYC   MISS  WAIT  SUM");
-    for (unsigned i=0; i<100; ++i) numbers[i]=i+1;
-    for (unsigned i=0; i<4; ++i) {
-        loop_t run = (i&1) ? sum_scheduled : sum_plain;
-        unsigned sum = run(numbers+100, PERF+1, (i&2) ? 1 : 3);
-        unsigned row = 12+i*2;
-        put(row,3,WHITE,(i&2) ? "BHT" : "NT");
-        if (i&1) put(row,7,CYAN,"+OPT");
-        decimal(row,14,CYAN,PERF[2]);
-        decimal(row,20,GOLD,PERF[5]);
-        decimal(row,26,PINK,PERF[6]);
-        decimal(row,32,sum==5050 ? GREEN : PINK,sum);
-    }
-    unsigned rv32m=check_m(PERF+1);
-    put(20, 3, WHITE, "MUL/DIV");
-    put(20, 12, rv32m==43 ? GREEN : PINK, rv32m==43 ? "PASS" : "FAIL");
-    put(20, 20, WHITE, "DIV WAIT");
-    decimal(20, 32, GOLD, PERF[7]);
-    put(22, 3, DIM, "NT  PREDICT NOT TAKEN");
-    put(23, 3, DIM, "OPT MOVE POINTER BEFORE ADD");
-    put(26, 5, CYAN, "ENTER RETEST       ESC MENU");
+#include "bench_ui.h"
+
+// Keep the score and the text in the same VGA publication. The game stops
+// advancing on this page, so a rematch always starts with a fresh key press.
+static unsigned final_flags;
+static void match_screen(unsigned h) {
+    unsigned p1=h&255, p2=(h>>8)&255, second=p2>p1;
+    unsigned draws=tanks_draws(), seconds=tanks_match_ticks()/60;
+    mode=RESULTS;
+    final_flags=(second<<9) | (p1<<16) | (p2<<18);
+    clear(0,1200);
+    put(2,14,DIM,"TANK BATTLE");
+    put(4,6,WHITE,second ? "P2 WINS!" : "P1 WINS!");
+    put(8,9,GOLD,"P1");
+    put(8,29,BLUE,"P2");
+    put(13,19,WHITE,"VS");
+    put(16,second ? 27 : 7,second ? BLUE : GOLD,"WINNER");
+    put(16,second ? 6 : 26,DIM,"RUNNER UP");
+    put(20,4,DIM,"ROUNDS");
+    put(20,17,DIM,"DRAWS");
+    put(20,30,DIM,"TIME");
+    figure(22,7,WHITE,p1+p2+draws,0);
+    figure(22,19,WHITE,draws,0);
+    put(22,29,WHITE,"00:00");
+    figure(22,30,WHITE,seconds/60,0);
+    figure(22,33,WHITE,seconds%60,0);
+    put(26,13,CYAN,"ENTER REMATCH");
+    put(28,16,DIM,"ESC MENU");
 }
+
 static void loader_screen(void) {
     static const char *const labels[] = {"READY", "RECEIVING", "INVALID SIZE",
         "CRC ERROR", "TIMEOUT", "RETURN ", "UART ERROR"};
@@ -161,11 +171,11 @@ static void receive(unsigned b, unsigned frame) {
 }
 static void enter(unsigned next) {
     mode=next; paused=0;
-    clear(0,1200);
+    if (mode!=BENCH) clear(0,1200);
     if (mode==TANKS) tanks_init(PERF[0]);
     if (mode==CARDS) cards_init();
     if (mode==LOADER) { status=READY; prefix=0; }
-    if (mode==BENCH) benchmark();
+    if (mode==BENCH) bench_start();
 }
 static void update(unsigned frame) {
     unsigned p=pressed, overlay=0;
@@ -178,6 +188,8 @@ static void update(unsigned frame) {
         if (p&(K_UP|K_UP2)) choice=(choice+3)&3;
         if (p&(K_DOWN|K_DOWN2)) choice=(choice+1)&3;
         if (p&(K_OK|K_FIRE)) enter(choice+1);
+    } else if (mode==RESULTS) {
+        if (p&(K_OK|K_RESET)) enter(TANKS);
     } else if (mode==TANKS || mode==CARDS) {
         if (p&K_RESET) enter(mode);
         else if (p&K_PAUSE) paused^=1;
@@ -185,14 +197,19 @@ static void update(unsigned frame) {
             if (mode==TANKS) tanks_step(keys,p);
             else cards_step(keys,p);
         }
-    } else if (mode==BENCH && (p&K_OK)) benchmark();
+    } else if (mode==BENCH) bench_tick(p);
 
     if (mode==MENU) menu();
-    if (mode==TANKS) { tanks_draw(VIDEO+16); overlay=tank_hud(); }
+    if (mode==TANKS) {
+        unsigned h=tanks_hud();
+        if (((h>>16)&255)>=4) match_screen(h);
+        else { tanks_draw(VIDEO+16); overlay=tank_hud(h); }
+    }
     if (mode==CARDS) cards_draw(VIDEO+16);
     if (mode==LOADER) loader_screen();
     if (paused) { banner("PAUSED", "SPACE RESUME"); overlay=1; }
-    VIDEO[0]=mode | (choice<<4) | (overlay<<8);
+    VIDEO[0]=mode | (choice<<4) | (overlay<<8) | ((mode==BENCH && detail)<<9)
+             | (mode==RESULTS ? final_flags : 0);
 }
 int main(void) {
     unsigned frame=PERF[0];

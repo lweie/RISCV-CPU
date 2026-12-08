@@ -16,7 +16,7 @@ module arcade_video (
     reg [3583:0] front;
     reg [31:0] front_view;
     reg ready;
-    // 0 menu, 1 tanks, 2 cards, 3 benchmark, 4 loader, 7 blank.
+    // 0 menu, 1 tanks, 2 cards, 3 benchmark, 4 loader, 5 match result, 7 blank.
     wire [2:0] mode = front_view[2:0];
     wire banner = front_view[8];
     wire [1:0] choice = front_view[5:4];
@@ -51,10 +51,16 @@ module arcade_video (
 
     wire menu = mode == 0;
     wire game = mode == 1 || mode == 2;
+    wire lab = mode == 3;
+    wire result_page = mode == 5;
     wire wide_row = !game && v[9:5] == 2;
-    wire [9:0] text_x = wide_row && (menu || mode == 4) ? h + 16 : h;
+    // BENCHMARK occupies nine wide cells, PIPELINE eight, both start at 6.
+    wire odd_title = menu || mode == 4 || (lab && !front_view[9]);
+    // Centre the nine-character runner-up label in its half of row 16.
+    wire offset_label = result_page && v[9:4]==16 && ((h>=320)!=front_view[9]);
+    wire [9:0] text_x = wide_row && odd_title ? h + 16 : offset_label ? h + 8 : h;
     wire [9:0] text_y = mode == 1 && v >= 8 && v < 24 ? v - 8 : v;
-    wire [5:0] cx = wide_row ? {1'b0,text_x[9:5]} : h[9:4];
+    wire [5:0] cx = wide_row ? {1'b0,text_x[9:5]} : text_x[9:4];
     wire [4:0] cy = wide_row ? 5'd4 : text_y[8:4];
     wire [10:0] index = cy * 11'd40 + cx;
     (* ram_style = "block" *) reg [11:0] text_ram [0:1199];
@@ -81,7 +87,7 @@ module arcade_video (
         if (copy_write) display_text[copy_addr] <= copy_data;
         glyph <= display_text[index];
         x <= h; y <= v; wide <= wide_row;
-        gx <= (wide_row ? text_x[4:2] : h[3:1]) - 1'b1;
+        gx <= (wide_row ? text_x[4:2] : text_x[3:1]) - 1'b1;
         gy <= wide_row ? v[4:2] : text_y[3:1];
     end
     wire ink;
@@ -115,6 +121,51 @@ module arcade_video (
     wire star = sparkle == 8'h39 && x[2:1]==0 && y[0]==0 && x[5:4]==y[5:4];
     wire [9:0] sea = y - 384;
     wire [9:0] ray = center + (sea >> 1);
+    // Benchmark bars use 14 of each cell's 16 pixels, with a two-pixel gap.
+    wire bar_cell = lab && y>=144 && y<384 && (glyph[7:0]=="#" || glyph[7:0]=="=");
+    wire bar_pixel = x[3:0]<14 && y[3:0]>=2 && y[3:0]<12;
+    wire [11:0] bar_track = {1'b0,pen[11:9],1'b0,pen[7:5],1'b0,pen[3:1]};
+
+    // Match result. Both scores arrive in the same frame as the winner flag.
+    // Mirror the card outlines around the centre but keep the digits upright.
+    wire right_side = x>=320;
+    wire winning_side = right_side==front_view[9];
+    wire [9:0] local_x = right_side ? x-10'd320 : x;
+    wire [9:0] from_mid = local_x<160 ? 10'd159-local_x : local_x-10'd160;
+    wire [11:0] team_color = right_side ? 12'h6cf : 12'hfb5;
+    wire [11:0] team_shadow = right_side ? 12'h248 : 12'h743;
+    wire [1:0] points = right_side ? front_view[19:18] : front_view[17:16];
+    wire [9:0] score_x = local_x-10'd140, score_y = y-10'd180;
+    wire [9:0] drop_x = local_x-10'd144, drop_y = y-10'd184;
+    wire score_ink, drop_ink;
+    font5x7 score_font(.ascii({6'b001100,points}), .col(score_x[5:3]),
+                        .row(score_y[5:3]), .pixel_on(score_ink));
+    font5x7 score_shadow(.ascii({6'b001100,points}), .col(drop_x[5:3]),
+                          .row(drop_y[5:3]), .pixel_on(drop_ink));
+    wire score_card = y>=112 && y<288 && from_mid<128 &&
+                      (from_mid<120 || (y>=120 && y<280));
+    wire card_edge = from_mid>=125 || y<115 || y>=285 ||
+                     (from_mid>=117 && (y<123 || y>=277));
+    wire [9:0] crown_x = local_x-10'd148, crown_y = y-10'd102;
+    reg [11:0] crown_row;
+    always @* begin
+        case (crown_y[3:1])
+            0: crown_row = 12'b000001100000;
+            1: crown_row = 12'b100011110001;
+            2: crown_row = 12'b110011110011;
+            3: crown_row = 12'b111111111111;
+            4: crown_row = 12'b011111111110;
+            5: crown_row = 12'b011111111110;
+            7: crown_row = 12'b011111111110;
+            default: crown_row = 0;
+        endcase
+    end
+    wire crown = crown_x<24 && crown_y<16 && crown_row[11-crown_x[4:1]];
+    // Symmetric arcade glints, outside the name, score and result text.
+    wire glints = ((from_mid>=76 && from_mid<80) && y>=168 && y<180) ||
+                  ((from_mid>=72 && from_mid<84) && y>=172 && y<176) ||
+                  ((from_mid>=96 && from_mid<100) && y>=216 && y<220) ||
+                  ((from_mid>=60 && from_mid<64) && y>=232 && y<236);
     reg [11:0] color;
     always @* begin
         color = 12'h112;
@@ -143,9 +194,35 @@ module arcade_video (
                     color = 12'h5fe;
                 if (edge_y < 9 && center > 190 && center + edge_y < 205)
                     color = 12'h123;
+            end else if (result_page) begin
+                if (score_card) begin
+                    color = winning_side ? (right_side ? 12'h135 : 12'h323) : 12'h113;
+                    if (card_edge) color = winning_side ? team_color : 12'h457;
+                    if (y>=155 && y<157 && from_mid<92)
+                        color = winning_side ? team_shadow : 12'h335;
+                    if (drop_x<40 && drop_y<56 && drop_ink) color = team_shadow;
+                    if (score_x<40 && score_y<56 && score_ink) color = team_color;
+                    if (winning_side && glints) color = team_color;
+                end
+                if (winning_side && crown) color = 12'hfd5;
+                if (center<288 && y>=306 && y<382) color = 12'h113;
+                if (center<288 && (y==306 || y==381)) color = 12'h357;
+                if (y>=400) color = 12'h113;
+                if (y>=400 && y<402 && center<288) color = 12'h336;
+            end else if (lab) begin
+                // Leave columns 2..37 and all of text rows 9..23 clear.
+                if (y>=104 && center<296) color = 12'h124;
+                if (y>=136 && y<392 && center<296) color = 12'h113;
+                if ((y==135 || y==392) && center<296) color = 12'h357;
+                if ((y==135 || y==136 || y==391 || y==392) &&
+                    center>=264 && center<296) color = 12'h5de;
+                if (y>=402) color = 12'h113;
+                if (y>=402 && y<404 && center<296) color = 12'h336;
             end else if (y >= 140 && y < 390 && center < 282)
                 color = 12'h113;
-            if (ink) color = wide && y[4] ? 12'h6ef : pen;
+            if (bar_cell) begin
+                if (bar_pixel) color = glyph[7:0]=="#" ? pen : bar_track;
+            end else if (ink) color = wide && y[4] ? 12'h6ef : pen;
         end else begin
             color = mode == 1 ? (beams != 0 ? beams : tanks) : cards;
             if (mode == 1 && y < 32)

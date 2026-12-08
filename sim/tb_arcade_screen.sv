@@ -38,6 +38,17 @@ module tb_arcade_screen;
                     $fatal(1,"VGA sync mismatch at %0d,%0d",xx,yy);
                 if (xx<640 && yy<480) begin
                     if ((^rgb) === 1'bx) $fatal(1,"unknown RGB at %0d,%0d",xx,yy);
+                    if (dut.front_view[2:0]==5) begin
+                        // The loser label begins half a text cell early. Its R
+                        // must use the same shifted coordinate for cell and ink.
+                        if (yy==256 && xx==(dut.front_view[9] ? 90 : 410) && rgb!==12'h9ae)
+                            $fatal(1,"Broken RUNNER UP glyph alignment");
+                        if (yy==102 && xx==(dut.front_view[9] ? 478 : 158) && rgb!==12'hfd5)
+                            $fatal(1,"Missing winner crown");
+                        if (yy==180 && xx==(dut.front_view[9] ? 476 : 156) &&
+                            rgb!==(dut.front_view[9] ? 12'h6cf : 12'hfb5))
+                            $fatal(1,"Missing winning score");
+                    end
                     if (xx==0 && yy==0) first_pixel = rgb;
                     if (rgb!=first_pixel) varied = 1;
                     $fwrite(fd,"%c%c%c",{2{rgb[11:8]}},{2{rgb[7:4]}},{2{rgb[3:0]}});

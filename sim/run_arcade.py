@@ -12,13 +12,14 @@ SRC = ROOT / "src"
 FW = ROOT / "software" / "arcade"
 
 
-def run(args, cwd, expect=None):
+def run(args, cwd, expect=None, timeout=600):
     result = subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=600)
+                            stderr=subprocess.STDOUT, timeout=timeout)
     print(result.stdout, end="", flush=True)
     result.check_returncode()
     if expect and expect not in result.stdout:
         raise SystemExit(f"Missing test marker {expect}")
+    return result.stdout
 
 
 def main():
@@ -26,7 +27,7 @@ def main():
     ap.add_argument("--screens", type=Path, help="Replay VGA frames as PNGs in this directory")
     ap.add_argument("--cc", help="Also compile the native game tests, e.g. --cc gcc")
     ap.add_argument("--board-baud", action="store_true", help="Use 219 clocks per serial bit")
-    ap.add_argument("--effects", action="store_true", help="Test fixed pickup scenes using the locally built linker map")
+    ap.add_argument("--effects", action="store_true", help="Test pickups and match results using the locally built linker map")
     args = ap.parse_args()
     run([sys.executable, "-B", FW / "host/test_host.py", "-v"], ROOT)
     sample = FW / "build/sample.bin"
@@ -35,7 +36,7 @@ def main():
     with TemporaryDirectory(prefix="rv-arcade-") as tmp:
         wd = Path(tmp)
         if args.cc:
-            for test in ("test_cards", "test_tank", "test_tank_map", "test_tank_beams"):
+            for test in ("test_cards", "test_tank", "test_tank_map", "test_tank_beams", "test_workloads"):
                 exe = wd / (test + ".exe")
                 run([args.cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                      ROOT / f"sim/{test}.c", "-o", exe], wd)
@@ -51,16 +52,19 @@ def main():
             plus = []
             if top=="tb_arcade" and args.effects:
                 layout = (FW/"build/arcade.map").read_text(encoding="utf-8")
-                for name,size in (("players",80), ("drops",48), ("ticks",4)):
+                for name,size in (("players",80), ("drops",48), ("ticks",4), ("match_ticks",4)):
                     entry = re.search(r"^\s*([\da-f]+)\s+[\da-f]+\s+([\da-f]+)\s+\d+\s+"+name+r"$", layout, re.M)
                     if not entry or int(entry[2],16)!=size:
                         raise SystemExit("Unexpected game layout. Rebuild firmware before --effects.")
                     plus.append(f"+{name.upper()}={int(entry[1],16)//4}")
-            run(["vvp", "test.vvp", *plus], wd, marker)
+            # The full benchmark executes all 200 samples on the RTL CPU.
+            output = run(["vvp", "test.vvp", *plus], wd, marker, timeout=3600 if top=="tb_arcade" else 600)
+            if plus and "PASS_TANK_RESULTS" not in output:
+                raise SystemExit("Missing match results test")
         if args.screens:
-            names = ["menu", "tanks", "cards", "perf", "loader"]
+            names = ["menu", "tanks", "cards", "progress", "perf", "pipeline", "loader"]
             if args.effects:
-                names += ["pickup", "full", "mine", "charge", "laser", "ray", "stamp"]
+                names += ["pickup", "full", "mine", "charge", "laser", "ray", "stamp", "results", "results_p2"]
             run([sys.executable, "-B", ROOT / "sim/render_arcade.py", "--input", wd,
                  "--out", args.screens.resolve(), "--screens", *names], wd, "PASS_ARCADE_SCREEN")
 

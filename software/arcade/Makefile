@@ -15,6 +15,7 @@ $(BUILD):
 $(BUILD)/%.o: %.c arcade.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/tanks.o: tank_map.h tank_beams.h
+$(BUILD)/main.o: bench_ui.h workloads.h
 $(BUILD)/%.o: %.S | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/start.o: ../start.S | $(BUILD)

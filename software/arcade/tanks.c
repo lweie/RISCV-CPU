@@ -19,6 +19,7 @@ static Dot dots[2*SLOTS];
 static Drop drops[DROPS];          // Each type owns one slot on the map.
 static Trap traps[TRAPS];
 static unsigned ticks, result, elapsed, eliminated;
+static unsigned match_ticks, draw_count;
 static uint32_t random_state;
 static const int16_t sine[64] = {
     0,25,50,74,98,121,142,162,181,198,213,226,237,245,251,255,
@@ -96,6 +97,7 @@ void tanks_init(uint32_t seed) {
     random_state=seed ^ 0x91e10da5u;
     if (!random_state) random_state=1;
     players[0].wins=players[1].wins=0;
+    match_ticks=draw_count=0;
     new_round();
 }
 
@@ -221,13 +223,13 @@ static void move_dots(unsigned *hits) {
 }
 void tanks_step(uint32_t keys,uint32_t pressed) {
     if (result) {
+        // Main owns the match summary and restart once the animation ends.
+        if (result>=4 && elapsed>=CG) return;
         ++elapsed;
         for (unsigned i=0;i<2;++i) players[i].beam_ticks=0;
         for (unsigned i=0;i<TRAPS;++i) if (traps[i].flash) --traps[i].flash;
-        if (elapsed>=NEXT || (elapsed>=CG && (pressed&K_OK))) {
-            if (result>=4) players[0].wins=players[1].wins=0;
+        if (result<4 && (elapsed>=NEXT || (elapsed>=CG && (pressed&K_OK))))
             new_round();
-        }
         return;
     }
     Point a=drive(&players[0],keys,pressed), b=drive(&players[1],keys>>5,pressed>>5);
@@ -238,6 +240,7 @@ void tanks_step(uint32_t keys,uint32_t pressed) {
     move_dots(&hits);
     collect();
     ++ticks;
+    ++match_ticks;
     if (hits) {
         eliminated=hits;
         if (hits==3) result=3;
@@ -248,7 +251,10 @@ void tanks_step(uint32_t keys,uint32_t pressed) {
         }
     } else if (ticks==ROUND_TICKS) { result=3; elapsed=CG; }
     else if (ticks % DROP_TICKS==0) spawn();
+    if (result==3) ++draw_count;
 }
+unsigned tanks_match_ticks(void) { return match_ticks; }
+unsigned tanks_draws(void) { return draw_count; }
 uint32_t tanks_hud(void) {
     unsigned seconds=(ROUND_TICKS-ticks+59)/60;
     return players[0].wins | (players[1].wins<<8) |

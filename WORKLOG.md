@@ -1,5 +1,24 @@
 # RV32 Arcade 工作日志
 
+## 2026-12-08 · v2.2 RC1，双页 CPU TEST 与坦克整场结算
+
+基于 `4a79cf3` 更新。[下载 Basys 3 验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc1/releases/RV32-Arcade-v2.2-rc1-Basys3.zip) · [压缩包 SHA-256](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc1/releases/SHA256SUMS.txt) · [软件使用说明](docs/arcade/README.md)
+
+### 屏幕与操作
+
+- CPU TEST 默认打开 [BENCHMARK](docs/arcade/perf.png)。整数运算、乘法、除法、96 个数的插入排序与 16×16 矩阵乘法各运行 40 次。每完成一个样本更新[进度](docs/arcade/progress.png)，共 200 帧，约 3.33 秒。每次单独计时并检查结果。按左右键或 A / D 翻页，Enter 重测，Esc 返回。
+- 五项均通过校验。硬件计数器在 RTL 仿真中分别记录 451,560、410,680、1,803,360、668,040 和 1,595,080 周期。合计 4,928,720 周期，按 25.2 MHz 换算为 195.58 ms，不计入准备数据、验算、绘图和帧间等待。
+- [PIPELINE](docs/arcade/pipeline.png) 保留四组冷启动求和。四行均得 5050，耗时分别为 27.78、23.81、20.08 和 16.11 µs。首末两组由 700 降至 406 周期，节省 42.0%，加速比 1.72 倍。最佳组 100 次条件分支预测正确 98 次。乘除结果通过，除法停顿 33 周期。
+- 坦克大战保留普通小局的自动换图。率先拿到第 2 分后，播放 45 帧出局动画并进入[整场结算](docs/arcade/results.png)。胜方高亮并显示皇冠，比分、总局数、平局和有效对战时间保留到按键。Enter 或 R 重赛，Esc 回菜单。计时不含暂停、动画及局间等待。
+
+### 验证与板级结果
+
+- 使用 Clang / LLVM 14 在空目录重新编译，固件、HEX 和串口示例逐字节一致。常驻镜像为 19,235 / 20,480 字节，BSS 为 1,516 字节。串口加载区仍为 8 KiB。五组原生 C 测试、八项电脑端测试、四组旧版 RTL 回归和三组游戏渲染测试通过。
+- Verilator 以板级 UART 每位 219 拍运行整机测试，共 8,869,869 拍。覆盖 P1 以 2 比 0 获胜并有一局平局、保留结算、重赛归零、[P2 以 2 比 1 获胜](docs/arcade/results_p2.png)及 Esc 返回。测试台跳过静止等待，同步推进小局和整场时钟。另核对了全部 200 个计时样本、运行途中切页、复测和串口上传。
+- Icarus 回放 16 个 VGA 场景，每张 420,000 拍。检查同步、消隐及可见像素。修正了结算页半字符居中时字形与字符地址不一致的问题，添加双方计分卡的皇冠、分数与 RUNNER UP 字形像素检查。
+- Vivado 2023.2 完成 Basys 3 综合、布局布线和位流生成。25.2 MHz 下 WNS +5.940 ns，WHS +0.015 ns，最小脉宽裕量 +3.000 ns，内部未约束端点为 0。占用 13,264 / 20,800 个 LUT（63.77%）、9,299 / 41,600 个寄存器、10 / 50 个 BRAM Tile、44 / 90 个 DSP。DRC 零错误，112 条警告均为 DSP 流水化建议。
+- 位流 SHA-256 为 `19ea2cc9cb7ac412fd2f34ace912b82147a906f1aa4d9ca377a3ba6671d47f85`。14 根 VGA 输出未设置外部延时约束。尚未接实物板，仍需验证显示器同步、键盘输入及串口传输。
+
 ## 2026-12-08 · v2.1 RC2，固定刷新、180 秒回合与双人按键
 
 本次基于 `9a1c7d1`，保留 RAY 每次随机反弹 5、6 或 7 次的规则。下载[当前验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.1-rc2/releases/RV32-Arcade-v2.1-rc2-Basys3.zip)和[压缩包校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.1-rc2/releases/SHA256SUMS.txt)。请使用包内新版 `Play.cmd` 和配套位流。

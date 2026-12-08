@@ -2,13 +2,13 @@
 
 本项目实现了一个使用纯Verilog-2001编写的32位RISC-V处理器核心。处理器采用经典的IF（取指）→ ID（译码）→ EX（执行）→ MEM（访存）→ WB（写回）五级流水线，在原有RV32I基础上增加了完整RV32M整数乘除法、64项BHT+BTB动态分支预测和误预测恢复。
 
-`core` 的取指端口和数据端口共享主存。Basys 3 有两个可独立构建的演示。选择 `arcade` 运行双人坦克、单人卡牌、CPU 性能对照和串口加载器。选择 `default` 保留蓝底红方块和 ASCII 键盘测试。两者使用不同的电脑端输入协议。
+`core` 的取指端口和数据端口共享主存。Basys 3 有两个可独立构建的演示。选择 `arcade` 运行双人坦克、单人卡牌、CPU 计时与流水线对照、串口加载器。选择 `default` 保留蓝底红方块和 ASCII 键盘测试。两者使用不同的电脑端输入协议。
 
 ## RV32 Arcade 街机版
 
 **[软件使用说明](docs/arcade/README.md)**　[双人坦克](docs/arcade/README.md#tank-battle) · [卡牌规则](docs/arcade/README.md#slay-the-spire) · [CPU 评测解读](docs/arcade/README.md#cpu-test) · [UART 程序加载](docs/arcade/README.md#uart-loader)
 
-[下载 Basys 3 验收包 v2.1 RC2](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.1-rc2/releases/RV32-Arcade-v2.1-rc2-Basys3.zip) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.1-rc2/releases/SHA256SUMS.txt)
+[下载 Basys 3 验收包 v2.2 RC1](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc1/releases/RV32-Arcade-v2.2-rc1-Basys3.zip) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc1/releases/SHA256SUMS.txt)
 
 解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。该版本已通过仿真和布线后时序检查，实物验收待完成。
 
@@ -26,14 +26,16 @@ vivado -mode batch -source fpga/create_project.tcl -tclargs . arcade D:/rv_arcad
 
 | 菜单 | 操作与验收重点 |
 | --- | --- |
-| [TANK BATTLE](docs/arcade/tanks.png) | P1 用 W/S 前后移动、A/D 转向、**J** 动作。P2 用 ↑/↓ 前后移动、←/→ 转向、**右 Ctrl 或小键盘 1**（开启 Num Lock）动作。每轮随机生成地图，支持 64 个方向、每人 5 个弹位和四种道具。每轮 180 秒，先胜两轮获胜，结算后自动开局。 |
+| [TANK BATTLE](docs/arcade/tanks.png) | P1 用 W/S 前后移动、A/D 转向、**J** 动作。P2 用 ↑/↓ 前后移动、←/→ 转向、**右 Ctrl 或小键盘 1**（开启 Num Lock）动作。每轮随机生成地图，支持 64 个方向、每人 5 个弹位和四种道具。每轮 180 秒。先赢两局进入[整场结算](docs/arcade/results.png)，Enter 重赛，Esc 回菜单。 |
 | [SLAY THE SPIRE](docs/arcade/cards.png) | 回车开始，A/D 选牌，F 或回车确认，S 结束回合。打完前两关可选择强化，共三关。 |
-| [CPU TEST](docs/arcade/perf.png) | 自动运行四组求和与 RV32M 乘除检查。四组应均为 5050，乘除应显示 PASS。回车复跑。 |
+| [CPU TEST](docs/arcade/perf.png) | 先看五项计算任务的周期数、毫秒数和校验结果。按 ← / → 或 A / D 切到[流水线对照](docs/arcade/pipeline.png)，回车重测。 |
 | [UART LOADER](docs/arcade/loader.png) | 看到 READY 后在控制窗口按 F9，选择按地址 `0x5000` 链接的可信程序。随包示例 `sample.bin` 应显示 RETURN 5050。 |
+
+**CPU TEST** 启动后约 3.33 秒完成 200 次计算。[运行中](docs/arcade/progress.png)可以随时切页。第一屏的 `TOTAL` 只统计计时区间，本版 RTL 仿真得到 4,928,720 周期，按 25.2 MHz 折合 **195.58 ms**。第二屏对比同一个求和循环，四种配置结果都为 5050，耗时从 27.78 µs 缩短至 16.11 µs。[查看各项计算量与验收标准](docs/arcade/README.md#cpu-test)。
 
 坦克大战开局没有道具。每过 15 秒，从地上还没有的种类中随机补一个，已有道具留在原位。如果一直没人拾取，[第 15 秒出现第一件](docs/arcade/pickup.png)，[第 60 秒集齐四种](docs/arcade/full.png)。满场时跳过刷新，捡走后等下一个固定刷新点再补。暂停时计时停止。
 
-按住动作键可连续发射。捡到主动道具后松开再按即可使用。[RAY](docs/arcade/ray.png) 每次使用等概率随机反弹 5、6 或 7 次，立即生效，只显示一帧。出局时，坦克原地浮现[灰色椭圆十字印记](docs/arcade/stamp.png)，约 1.75 秒后自动换图。可查看[道具与回合规则](software/arcade/README.md#双人坦克大战)和[随机地图对照图](docs/arcade/map-comparison.png)。
+按住动作键可连续发射。捡到主动道具后松开再按即可使用。[RAY](docs/arcade/ray.png) 每次使用等概率随机反弹 5、6 或 7 次，立即生效，只显示一帧。出局时，坦克原地浮现[灰色椭圆十字印记](docs/arcade/stamp.png)。普通小局约 1.75 秒后自动换图。整场结束时，胜方获得像素皇冠，双方可查看最终比分、总局数、平局数和有效对战时长。可查看[道具与回合规则](software/arcade/README.md#双人坦克大战)和[随机地图对照图](docs/arcade/map-comparison.png)。
 
 两款游戏都由 RV32IM 执行 C 代码，硬件负责 VGA 扫描和绘图。菜单和游戏画面由固件状态经 RTL 回放生成。查看[固件、地址映射及验收步骤](software/arcade/README.md)、[电脑端说明](software/arcade/host/README.md)和[工作日志](WORKLOG.md)。
 

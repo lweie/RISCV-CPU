@@ -16,14 +16,20 @@ import zlib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCREENS = ("menu", "tanks", "cards", "perf", "loader")
-EXTRAS = ("pickup", "full", "mine", "charge", "laser", "ray", "stamp")
+# The CPU pages share mode 3. Bit 9 selects the pipeline view.
+MODES = {"menu": 0, "tanks": 1, "cards": 2, "progress": 3, "perf": 3, "pipeline": 0x203, "loader": 4}
+SCREENS = tuple(MODES)
+EXTRAS = ("pickup", "full", "mine", "charge", "laser", "ray", "stamp", "results", "results_p2")
+MODES.update({name: 5 if name.startswith("results") else 1 for name in EXTRAS})
 
 
 def read_snapshot(path, mode):
     words = path.read_text(encoding="ascii").split()
     if len(words) != 1202:
         raise ValueError(f"{path}: expected view, objects and 1200 text cells")
+    # Bit 9 selects a CPU page, but on the results screen either winner
+    # is valid. All other screens are identified by the mode alone.
+    mask = 0x207 if (mode & 7) == 3 else 7
     # Text RAM is deliberately uninitialized on the FPGA. Unused X nibbles
     # in the simulation are represented by zero in the replay.
     for i, word in enumerate(words):
@@ -33,8 +39,8 @@ def read_snapshot(path, mode):
         bits = 32 if i == 0 else 112 * 32 if i == 1 else 12
         if n.bit_length() > bits:
             raise ValueError(f"{path}: word {i} does not fit in {bits} bits")
-        if i == 0 and n & 7 != mode:
-            raise ValueError(f"{path}: expected view {mode}, found {n & 7}")
+        if i == 0 and n & mask != mode:
+            raise ValueError(f"{path}: expected view {mode:#x}, found {n & mask:#x}")
         words[i] = f"{n:x}"
     return "\n".join(words) + "\n"
 
@@ -63,7 +69,7 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    states = {name: read_snapshot(args.input / (name + ".txt"), 1 if name in EXTRAS else SCREENS.index(name))
+    states = {name: read_snapshot(args.input / (name + ".txt"), MODES[name])
               for name in args.screens}
     args.out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="arcade-video-") as tmp:

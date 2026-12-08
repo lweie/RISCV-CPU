@@ -87,6 +87,9 @@ static void test_items(void) {
     players[1].pos=(Point){272*256,256*256};
     wait_ticks(HIDE);
     assert(result==3 && eliminated==3);
+    assert(tanks_draws()==1 && tanks_match_ticks()==HIDE+2);
+    wait_ticks(NEXT);
+    assert(!result && !ticks && tanks_draws()==1 && tanks_match_ticks()==HIDE+2);
     arena();
     grant(MINE); tick(K_FIRE);
     players[0].pos=(Point){236*256,256*256};
@@ -243,6 +246,28 @@ static void test_random_rays(void) {
     printf("RAY 5/6/7 P1=%u/%u/%u P2=%u/%u/%u\n",
            hist[0][0],hist[0][1],hist[0][2],hist[1][0],hist[1][1],hist[1][2]);
 }
+static void check_summary(unsigned winner, unsigned played, unsigned draws) {
+    assert(result==4+winner && elapsed<CG);
+    assert(tanks_match_ticks()==played && tanks_draws()==draws);
+    wait_ticks(CG-1-elapsed);
+    assert(((tanks_hud()>>16)&255)==0);
+    tick(K_OK); // An Enter edge on the last animation frame must not skip the summary.
+    uint32_t hud=tanks_hud(), state=random_state;
+    assert(((hud>>16)&255)==4+winner && ((hud>>(8*winner))&255)==2);
+    uint32_t frozen[sizeof video/sizeof video[0]];
+    tanks_draw(video);
+    memcpy(frozen,video,sizeof frozen);
+    wait_ticks(2*ROUND_TICKS);
+    for (int i=0;i<2*NEXT;++i) tick(i%2 ? K_OK|K_RESET|K_UP|K_FIRE2 : 0);
+    tanks_draw(video);
+    assert(elapsed==CG && tanks_hud()==hud && random_state==state);
+    assert(!memcmp(video,frozen,sizeof frozen));
+    assert(tanks_match_ticks()==played && tanks_draws()==draws);
+    tanks_init(37);
+    assert(!result && !eliminated && !ticks && !elapsed);
+    assert(!tanks_match_ticks() && !tanks_draws());
+    assert(!check_pickup_slots() && tanks_hud()==(180u<<24));
+}
 static void test_round(void) {
     arena();
     grant(LASER); tick(K_FIRE); wait_ticks(CHARGE);
@@ -254,14 +279,12 @@ static void test_round(void) {
     assert(((tanks_hud()>>16)&255)==1);
     wait_ticks(NEXT-CG);
     assert(!result && !eliminated && !ticks && players[0].wins==1);
+    assert(tanks_match_ticks()==CHARGE+2 && !tanks_draws());
     assert(!check_pickup_slots());
     players[1].pos=(Point){96*256,96*256};
     tick(K_FIRE); wait_ticks(7);
     assert(result==4 && players[0].wins==2);
-    // The preceding ticks include the beginning of the result animation.
-    wait_ticks(NEXT-elapsed);
-    assert(!result && !players[0].wins && !players[1].wins);
-    assert(!check_pickup_slots() && tanks_hud()==(180u<<24));
+    check_summary(0,CHARGE+2+ticks,0);
     wait_ticks(180*60-2);
     assert(check_pickup_slots()==15);
     take_drop(1,0);
@@ -269,10 +292,31 @@ static void test_round(void) {
     uint32_t state=random_state;
     tick(0);
     assert(result==3 && !eliminated && ticks==10800 && (tanks_hud()>>24)==0);
+    assert(tanks_draws()==1 && tanks_match_ticks()==ROUND_TICKS);
     assert(check_pickup_slots()==14 && random_state==state); // Timeout wins over spawning.
     tick(K_OK); assert(!result);
     assert(!ticks && !check_pickup_slots());
     check_fixed_tick(900);
+    assert(tanks_match_ticks()==ROUND_TICKS+900 && tanks_draws()==1);
+    // A second timeout carries both draws into P2's match summary.
+    wait_ticks(ROUND_TICKS-900);
+    assert(tanks_draws()==2 && tanks_match_ticks()==2*ROUND_TICKS);
+    wait_ticks(NEXT-elapsed);
+    assert(!ticks && !result);
+    unsigned played=2*ROUND_TICKS;
+    for (unsigned win=1;win<=2;++win) {
+        players[0].pos=(Point){544*256,416*256};
+        tick(K_FIRE2); wait_ticks(7);
+        assert(players[1].wins==win && eliminated==1);
+        played+=ticks;
+        if (win==1) {
+            assert(result==2);
+            wait_ticks(CG-elapsed);
+            tick(K_OK);
+            assert(!result && !ticks && tanks_match_ticks()==played);
+        }
+    }
+    check_summary(1,played,2);
 }
 static void stress(void) {
     tanks_init(379);
@@ -281,6 +325,7 @@ static void stress(void) {
         if (i%12==0) rng=1664525u*rng+1013904223u;
         unsigned k=(rng>>20)&1023;
         tanks_step(k,k&~last);
+        if (result>=4 && elapsed==CG) tanks_init(rng);
         last=k;
         for (unsigned j=0;j<2;++j) {
             Point p=pixels(players[j].pos);
@@ -295,6 +340,6 @@ static void stress(void) {
 }
 int main(void) {
     test_motion(); test_items(); test_pickups(); test_random_rays(); test_round(); stress();
-    puts("PASS_TANK: 64 directions, 10 dots, four distinct pickups on fixed 15s ticks, 180s rounds, defeat and 60k random frames");
+    puts("PASS_TANK: 64 directions, 10 dots, four pickups on fixed 15s ticks, 180s rounds, match summaries, draws, play time and 60k random frames");
     return 0;
 }
