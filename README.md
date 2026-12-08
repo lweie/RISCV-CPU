@@ -6,6 +6,8 @@
 
 ## RV32 Arcade 街机版
 
+**[软件使用说明](docs/arcade/README.md)**　[双人坦克](docs/arcade/README.md#tank-battle) · [卡牌规则](docs/arcade/README.md#slay-the-spire) · [CPU 评测解读](docs/arcade/README.md#cpu-test) · [UART 程序加载](docs/arcade/README.md#uart-loader)
+
 [下载 Basys 3 验收包 v2.1 RC2](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.1-rc2/releases/RV32-Arcade-v2.1-rc2-Basys3.zip) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.1-rc2/releases/SHA256SUMS.txt)
 
 解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。该版本已通过仿真和布线后时序检查，实物验收待完成。

@@ -1,5 +1,7 @@
 # RV32 Arcade 使用与开发
 
+初次使用请看[软件使用说明](../../docs/arcade/README.md)，包含四个菜单的操作、卡牌回合示例、CPU 评测数据解读和串口加载故障排查。
+
 [主菜单](../../docs/arcade/menu.png) · [双人坦克](../../docs/arcade/tanks.png) · [卡牌战斗](../../docs/arcade/cards.png) · [CPU 实验](../../docs/arcade/perf.png) · [程序加载](../../docs/arcade/loader.png)
 
 ## 第一次运行

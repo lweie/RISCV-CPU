@@ -1,8 +1,10 @@
 # RV32IM裸机软件环境
 
+使用街机版时，请先阅读 [RV32 Arcade 软件使用说明](../docs/arcade/README.md)。其中包含双人和单人游戏规则、CPU 评测对照表及 UART 程序加载示例。构建与回归测试见[街机固件开发说明](arcade/README.md)。
+
 ## Basys 3 键盘与 VGA 演示
 
-板级默认加载 `keyboard_vga.hex`。程序从地址 0 执行，使用寄存器保存坐标，无需 C 启动代码或栈。复位后程序清空 1200 个图块，在 (20, 15) 画一个红块，随后轮询 UART。接线、下载和按键见[主 README](../README.md#basys-3-实物验收)。
+板级默认加载 `keyboard_vga.hex`。程序从地址 0 执行，使用寄存器保存坐标，无需 C 启动代码或栈。复位后程序清空 1200 个图块，在 (20, 15) 画一个红块，随后轮询 UART。接线、下载和按键见[主 README](../README.md#basys-3-红方块版实物验收)。
 
 修改 `keyboard_vga.S` 后，在 `software/` 运行 `make keyboard` 或 `make keyboard CROSS=riscv64-unknown-elf-` 重新生成 HEX，再构建位流。也可使用本次验证的 LLVM 工具链。以下命令适用于当前单一代码段、分支均已在段内解析的程序。
 
