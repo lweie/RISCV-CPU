@@ -1,5 +1,16 @@
 # RV32 Arcade 工作日志
 
+## 2026-12-08 · v2.2 RC3，普通弹反弹后可以击中自己
+
+[下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc3/releases/RV32-Arcade-v2.2-rc3-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc3/releases/SHA256SUMS.txt) · [普通弹与友伤](docs/arcade/README.md#普通弹与友伤)
+
+- 基于 `da6e633` 修改板上常驻固件。升级时请重新下载 `RV32-Arcade-v2.2-rc3.bit`。RC2 的电脑端按键和 UART 协议保持兼容，`sample.bin` 仍为串口求和示例。
+- 普通弹从第一次反弹当帧起可以命中任意一方，复用弹位时恢复发射保护。每发只判定一次命中。护盾抵挡一次自伤，单方出局时对手得分，双方同帧出局算平局。地雷、LASER 和 RAY 的规则保持原样。
+- 五组原生回归通过。新增测试覆盖 P1、P2、水平和垂直反弹、内墙和外边界、贴墙、玩家移开、护盾、平局、直接命中与弹位复用。另验证 10 个弹位同时占满及 144 帧到期，运行 6 万帧随机输入。
+- 板级 UART 分频下，整机仿真运行 9,165,893 拍。检查首次反弹前的保护、反弹自伤、对手加分、弹位释放和复位，并复测结算、CPU TEST 和 UART LOADER。16 个 VGA 场景回放通过。独立重建后的固件、HEX 和串口示例均与测试版本逐字节一致。
+- 固件 19,327 / 20,480 字节，BSS 1,556 字节。Vivado 2023.2 生成 Basys 3 位流，25.2 MHz 下 WNS +5.940 ns、WHS +0.015 ns，内部未约束端点为 0。占用 13,264 / 20,800 个 LUT、9,299 / 41,600 个寄存器、10 / 50 个 BRAM Tile、44 / 90 个 DSP。DRC 零错误，112 条警告均为 DSP 流水化建议。
+- 位流 SHA-256 为 `6cef132bfcdc9caec3aa4c29d9f52e339706bdd11c6944d4ceb1c53f3a5c6eba`。14 根 VGA 输出未设置外部延时约束，仍需接板验收。
+
 ## 2026-12-08 · v2.2 RC2，P2 按键与串口验收示例
 
 [下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc2/releases/RV32-Arcade-v2.2-rc2-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc2/releases/SHA256SUMS.txt) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin)

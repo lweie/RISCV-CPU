@@ -44,18 +44,20 @@ static void test_motion(void) {
     tick(K_UP|K_UP2|K_FIRE|K_FIRE2);
     assert(pixel(players[0].pos.x)==66 && pixel(players[1].pos.x)==574);
     assert(dots[0].life && dots[5].life);
-    for (unsigned i=1;i<100;++i) tanks_step(K_FIRE|K_FIRE2,0);
+    // Separate lanes let all ten shots travel their full 144 ticks.
+    arena();
+    players[0].pos=(Point){32*256,96*256};
+    players[1].pos=(Point){608*256,416*256};
+    for (unsigned i=0;i<100;++i) tanks_step(K_FIRE|K_FIRE2,0);
     assert(!tanks_loadout(0) && !tanks_loadout(1));
     tanks_draw(video);
     for (unsigned i=2;i<12;++i) assert(video[i]&(1u<<19));
-    wait_ticks(144);
-    assert(tanks_loadout(0)==5 && tanks_loadout(1)==5);
-    arena();
-    players[0].pos=(Point){32*256,64*256};
-    players[0].dir=32;
-    tick(K_FIRE);
-    wait_ticks(5);
-    assert(dots[0].dx>0);
+    wait_ticks(43);
+    assert(!tanks_loadout(0) && !tanks_loadout(1));
+    tick(0);
+    assert(tanks_loadout(0)==1 && tanks_loadout(1)==1);
+    wait_ticks(4*18);
+    assert(!result && tanks_loadout(0)==5 && tanks_loadout(1)==5);
     // Equal velocity in all directions, including small subpixel components.
     for (unsigned a=0;a<64;++a) {
         arena();
@@ -63,6 +65,77 @@ static void test_motion(void) {
         for (int t=0;t<20;++t) tanks_step(K_UP,0);
         Point q=pixels(players[0].pos);
         assert(inside(q,(Point){256,256},41) && !inside(q,(Point){256,256},39));
+    }
+}
+static void test_bounces(void) {
+    // Each tank faces a different wall 48 pixels away. Shots turn on tick
+    // 11 and return to the edge of the owner's hit area on tick 18.
+    for (unsigned mask=1;mask<=3;++mask) {
+        arena();
+        players[0].pos=(Point){64*256,256*256}; players[0].dir=32;
+        players[1].pos=(Point){448*256,96*256}; players[1].dir=48;
+        tick((mask&1 ? K_FIRE : 0) | (mask&2 ? K_FIRE2 : 0));
+        wait_ticks(2);
+        assert(!result && !eliminated); // Still within 12 px, before reflection.
+        wait_ticks(8);
+        if (mask&1) assert(dots[0].life && dots[0].dx>0);
+        if (mask&2) assert(dots[5].life && dots[5].dy>0);
+        wait_ticks(6);
+        assert(!result);
+        tick(0);
+        assert(eliminated==mask && !dots[0].life && !dots[5].life);
+        assert(result==(mask==3 ? 3u : 3u-mask));
+        assert(players[0].wins==(mask==2) && players[1].wins==(mask==1));
+        assert(tanks_draws()==(mask==3));
+    }
+    // Interior walls enable the same rule. Moving away lets the other
+    // player behind the starting point catch the returning dot instead.
+    for (unsigned move=0;move<=1;++move) {
+        arena();
+        map[6].left |= 1u<<9;
+        players[1].pos.x=192*256;
+        tick(K_FIRE); wait_ticks(10);
+        assert(!result && dots[0].dx<0);
+        players[0].dir=16;
+        for (unsigned i=0;i<7;++i) tick(move ? K_UP : 0);
+        if (move) {
+            assert(!result && dots[0].life);
+            wait_ticks(16);
+        }
+        assert(eliminated==(move ? 2u : 1u) && !dots[0].life);
+        assert(players[move ? 0 : 1].wins==1);
+    }
+    // At the closest legal position, the first bounce is inside the tank.
+    // It must count immediately, even though the shot never left the body.
+    for (unsigned shield=0;shield<=1;++shield) {
+        arena();
+        players[0].pos.x=(16+BODY)*256;
+        players[0].dir=32;
+        if (shield) grant(SHIELD);
+        tick(K_FIRE); tick(0);
+        assert(!result && players[0].shield==shield && dots[0].life);
+        tick(0);
+        assert(!dots[0].life && !players[0].shield);
+        if (!shield) {
+            assert(result==2 && eliminated==1 && players[1].wins==1);
+            continue;
+        }
+        assert(!result && !eliminated && tanks_loadout(0)==5);
+        wait_ticks(15);
+        players[0].dir=0;
+        tick(K_FIRE); wait_ticks(2);
+        // Reusing the reflected shot's slot must restore launch protection.
+        assert(!result && dots[0].life && dots[0].dx>0 && tanks_loadout(0)==4);
+    }
+    // The unreflected shot must still hit the other player from either side.
+    for (unsigned i=0;i<2;++i) {
+        arena();
+        tick(i ? K_FIRE2 : K_FIRE);
+        wait_ticks(43);
+        assert(!result);
+        tick(0);
+        assert(result==i+1 && eliminated==(2u>>i) && players[i].wins==1);
+        assert(!dots[i*SLOTS].life);
     }
 }
 static void test_items(void) {
@@ -339,7 +412,7 @@ static void stress(void) {
     }
 }
 int main(void) {
-    test_motion(); test_items(); test_pickups(); test_random_rays(); test_round(); stress();
-    puts("PASS_TANK: 64 directions, 10 dots, four pickups on fixed 15s ticks, 180s rounds, match summaries, draws, play time and 60k random frames");
+    test_motion(); test_bounces(); test_items(); test_pickups(); test_random_rays(); test_round(); stress();
+    puts("PASS_TANK: 64 directions, 10 dots, bounce self-hits, four pickups on fixed 15s ticks, 180s rounds, match summaries, draws, play time and 60k random frames");
     return 0;
 }

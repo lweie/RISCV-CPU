@@ -59,8 +59,10 @@ def main():
                     plus.append(f"+{name.upper()}={int(entry[1],16)//4}")
             # The full benchmark executes all 200 samples on the RTL CPU.
             output = run(["vvp", "test.vvp", *plus], wd, marker, timeout=3600 if top=="tb_arcade" else 600)
-            if plus and "PASS_TANK_RESULTS" not in output:
-                raise SystemExit("Missing match results test")
+            if plus:
+                for check in ("PASS_TANK_RESULTS", "PASS_NORMAL_DOTS"):
+                    if check not in output:
+                        raise SystemExit(f"Missing test marker {check}")
         if args.screens:
             names = ["menu", "tanks", "cards", "progress", "perf", "pipeline", "loader"]
             if args.effects:

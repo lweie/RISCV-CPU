@@ -8,11 +8,11 @@
 
 **[软件使用说明](docs/arcade/README.md)**　[双人坦克](docs/arcade/README.md#tank-battle) · [卡牌规则](docs/arcade/README.md#slay-the-spire) · [CPU 评测解读](docs/arcade/README.md#cpu-test) · [UART 程序加载](docs/arcade/README.md#uart-loader)
 
-[下载 Basys 3 验收包 v2.2 RC2](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc2/releases/RV32-Arcade-v2.2-rc2-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc2/releases/SHA256SUMS.txt)
+[下载 Basys 3 验收包 v2.2 RC3](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc3/releases/RV32-Arcade-v2.2-rc3-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc3/releases/SHA256SUMS.txt)
 
 解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。该版本已通过仿真和布线后时序检查，实物验收待完成。
 
-> 已在用 v2.2 RC1 位流的队友只需换用新版电脑端控制程序即可。P2 的新按键由电脑端处理，FPGA 无需重新下载位流。
+> **从 RC1 或 RC2 升级时，请把 RC3 的 `.bit` 文件重新下载到 FPGA。** 本次修改了板上运行的坦克游戏固件。已在用 RC2 的电脑端控制程序可以继续使用。
 
 ![复古主菜单的 VGA 仿真输出](docs/arcade/menu.png)
 
@@ -36,6 +36,8 @@ vivado -mode batch -source fpga/create_project.tcl -tclargs . arcade D:/rv_arcad
 **CPU TEST** 启动后约 3.33 秒完成 200 次计算。[运行中](docs/arcade/progress.png)可以随时切页。第一屏的 `TOTAL` 只统计计时区间，本版 RTL 仿真得到 4,928,720 周期，按 25.2 MHz 折合 **195.58 ms**。第二屏对比同一个求和循环，四种配置结果都为 5050，耗时从 27.78 µs 缩短至 16.11 µs。[查看各项计算量与验收标准](docs/arcade/README.md#cpu-test)。
 
 坦克大战开局没有道具。每过 15 秒，从地上还没有的种类中随机补一个，已有道具留在原位。如果一直没人拾取，[第 15 秒出现第一件](docs/arcade/pickup.png)，[第 60 秒集齐四种](docs/arcade/full.png)。满场时跳过刷新，捡走后等下一个固定刷新点再补。暂停时计时停止。
+
+**普通弹反弹后也能击中自己。** 第一次碰墙前只会命中对手，从反弹的那一帧起双方都可能被击中。护盾可以抵挡一次自伤。只有自己出局时对手得 1 分，双方同帧出局算平局。详见[友伤规则](docs/arcade/README.md#普通弹与友伤)。
 
 按住动作键可连续发射。捡到主动道具后松开再按即可使用。[RAY](docs/arcade/ray.png) 每次使用等概率随机反弹 5、6 或 7 次，立即生效，只显示一帧。出局时，坦克原地浮现[灰色椭圆十字印记](docs/arcade/stamp.png)。普通小局约 1.75 秒后自动换图。整场结束时，胜方获得像素皇冠，双方可查看最终比分、总局数、平局数和有效对战时长。可查看[道具与回合规则](software/arcade/README.md#双人坦克大战)和[随机地图对照图](docs/arcade/map-comparison.png)。
 

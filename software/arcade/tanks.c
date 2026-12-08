@@ -11,7 +11,7 @@ typedef struct {
     unsigned dir, cooldown, shield, wins, item;
     unsigned charge, beam_ticks, tagged;
 } Player;
-typedef struct { Point pos; int dx,dy; unsigned life; } Dot;
+typedef struct { Point pos; int dx,dy; unsigned life, reflected; } Dot;
 typedef struct { Point pos; unsigned active; } Drop;
 typedef struct { Point pos; unsigned age, flash; } Trap;
 static Player players[2];
@@ -169,6 +169,7 @@ static void normal_dot(unsigned i) {
         if (d->life) continue;
         Point v=heading(p->dir);
         d->pos=p->pos; d->dx=4*v.x; d->dy=4*v.y; d->life=144;
+        d->reflected=0;
         p->cooldown=18;
         break;
     }
@@ -211,13 +212,24 @@ static void move_dots(unsigned *hits) {
         if (!d->life) continue;
         --d->life;
         int x=d->pos.x+d->dx, y=d->pos.y+d->dy;
-        if (blocked(pixel(x),pixel(d->pos.y),BEAD)) d->dx=-d->dx;
+        if (blocked(pixel(x),pixel(d->pos.y),BEAD)) {
+            d->dx=-d->dx;
+            d->reflected=1;
+        }
         else d->pos.x=x;
-        if (blocked(pixel(d->pos.x),pixel(y),BEAD)) d->dy=-d->dy;
+        if (blocked(pixel(d->pos.x),pixel(y),BEAD)) {
+            d->dy=-d->dy;
+            d->reflected=1;
+        }
         else d->pos.y=y;
-        unsigned opponent=i<SLOTS;
-        if (inside(pixels(d->pos),pixels(players[opponent].pos),12)) {
+        // Slots 0..4 belong to P1, 5..9 to P2. Ignore the owner at launch.
+        // After a bounce either player can be hit, but consume each dot once.
+        unsigned owner=i>=SLOTS, opponent=1-owner;
+        Point q=pixels(d->pos);
+        if (inside(q,pixels(players[opponent].pos),12)) {
             d->life=0; hit(opponent,hits);
+        } else if (d->reflected && inside(q,pixels(players[owner].pos),12)) {
+            d->life=0; hit(owner,hits);
         }
     }
 }

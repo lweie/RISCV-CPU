@@ -127,6 +127,7 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
     // Optional scene fixtures set positions, pickup type and timer boundaries
     // in simulated RAM. The resident program still executes each tested tick.
     integer player_word, drop_word, tick_word, match_tick_word;
+    reg effects = 0;
     task automatic seek_tick(input integer target_tick);
         integer skipped;
         begin
@@ -314,6 +315,60 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         end
     endtask
 
+    // Exercise ordinary shots after all captures, so these extra frames
+    // cannot change the seeds or contents of any reference screen.
+    task automatic check_normal_dots;
+        integer i;
+        begin
+            press(ENTER,1);
+            // The right perimeter is present on every map. At x=619 the
+            // dot is exactly 12 pixels from P1, still safe until it bounces.
+            dut.ram.mem[player_word]=607*256;
+            press(16'h0010,1);
+            for (i=1;i<=3;i=i+1) begin
+                if (i>1) frame();
+                if (objects[9:0]!==607 || objects[26] || objects[58] ||
+                    !objects[64+19] || objects[64+:10]!==607+4*i)
+                    $fatal(1,"Outbound shot should be safe at tick %0d",i);
+                check_text(0,6,"4/5");
+            end
+            frame();
+            if (objects[26]!==1 || objects[58]!==0 || objects[64+:320]!==0)
+                $fatal(1,"Expected self-hit on the first bounce at radius 12");
+            check_text(0,4,"0");
+            check_text(0,26,"1");
+            check_text(0,6,"5/5");
+
+            // A fresh shot from spawn can still hit P2 before any bounce.
+            press(16'h2000,1);
+            dut.ram.mem[player_word+10]=96*256;
+            dut.ram.mem[player_word+11]=96*256;
+            press(16'h0010,1);
+            repeat (3) frame();
+            if (objects[26] || objects[58] || objects[64+:10]!==80)
+                $fatal(1,"Direct shot did not cross the open spawn corridor");
+            frame();
+            if (objects[26]!==0 || objects[58]!==1 || objects[64+:320]!==0)
+                $fatal(1,"Direct shot missed P2 at radius 12");
+            check_text(0,4,"1");
+            check_text(0,26,"0");
+            check_text(0,6,"5/5");
+
+            press(16'h2000,1);
+            if (screen[8] || objects[26] || objects[58] || objects[64+:320]!==0 ||
+                objects[9:0]!==64 || objects[41:32]!==576 ||
+                dut.ram.mem[tick_word]!==0 || dut.ram.mem[match_tick_word]!==0)
+                $fatal(1,"Reset retained previous round state");
+            check_text(0,4,"0");
+            check_text(0,26,"0");
+            check_text(0,6,"5/5");
+            check_text(0,28,"5/5");
+            check_text(0,17,"180 S");
+            press(ESC,0);
+            $display("PASS_NORMAL_DOTS outbound safe, bounce self-hit, direct hit, slots, reset");
+        end
+    endtask
+
     task automatic check_fixed(input integer row, last, hundredths);
         begin
             check_number(row,last-3,hundredths/100);
@@ -455,6 +510,7 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
             $value$plusargs("TICKS=%d",tick_word)) begin
             if (!$value$plusargs("MATCH_TICKS=%d",match_tick_word))
                 $fatal(1,"Effects fixtures need +MATCH_TICKS=<linker word address>");
+            effects=1;
             give_item(4);
             // Show a non-axial path so the individual reflected segments
             // can be distinguished in the VGA capture.
@@ -590,6 +646,7 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         idle();
         if (screen[5:0] !== 0) $fatal(1,"Warm reset failed to restore default selection");
         check_text(10,10,"TANK BATTLE");
+        if (effects) check_normal_dots();
         $display("PASS_ARCADE cycles=%0d",cycles);
         $finish;
     end
