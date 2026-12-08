@@ -86,10 +86,10 @@ static void beam_make(Beam *b, int x, int y, int dx, int dy, int wide, unsigned 
 }
 
 // Against a circular avatar of radius 10, including the end caps.
-static int beam_hits(const Beam *b, int x, int y)
+static int beam_hits_from(const Beam *b, unsigned first, int x, int y)
 {
     int radius=b->wide ? 16 : 11;
-    for (int n=0; n<b->count; ++n) {
+    for (unsigned n=first; n<b->count; ++n) {
         const BeamSpan *s=&b->span[n];
         int u=x-s->x0, v=y-s->y0;
         if (u*s->dx+v*s->dy>=0) {
@@ -102,6 +102,11 @@ static int beam_hits(const Beam *b, int x, int y)
         if (u*u+v*v<=radius*radius) return 1;
     }
     return 0;
+}
+
+static int beam_hits(const Beam *b, int x, int y)
+{
+    return beam_hits_from(b,0,x,y);
 }
 
 static void beam_draw(const Beam *b, volatile uint32_t *v)

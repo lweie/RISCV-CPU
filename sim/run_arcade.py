@@ -60,7 +60,7 @@ def main():
             # The full benchmark executes all 200 samples on the RTL CPU.
             output = run(["vvp", "test.vvp", *plus], wd, marker, timeout=3600 if top=="tb_arcade" else 600)
             if plus:
-                for check in ("PASS_TANK_RESULTS", "PASS_NORMAL_DOTS"):
+                for check in ("PASS_TANK_RESULTS", "PASS_NORMAL_DOTS", "PASS_RAY_SELF_HIT"):
                     if check not in output:
                         raise SystemExit(f"Missing test marker {check}")
         if args.screens:

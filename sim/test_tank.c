@@ -184,8 +184,12 @@ static void test_items(void) {
     assert(!video[64] && !players[0].beam_ticks);
     arena();
     grant(RICOCHET);
-    players[1].pos.y=320*256;
+    // This oblique path advances to the right on every span. The initial
+    // segment passes through P1, but none of the reflections return.
+    players[0].dir=15;
+    players[1].pos.x=128*256;
     tick(K_FIRE); tanks_draw(video);
+    assert(!result && !eliminated);
     assert(!players[0].charge && beams[0].count>=6 && beams[0].count<=8);
     assert(video[64+3*(beams[0].count-1)]>>31);
     tick(0); tanks_draw(video);
@@ -284,18 +288,79 @@ static void test_pickups(void) {
     assert(!ticks && !check_pickup_slots());
     check_fixed_tick(900);
 }
+static void test_ray_hits(void) {
+    // An unobstructed horizontal ray returns along its own row. Either
+    // shooter loses when the other tank is out of that row.
+    for (unsigned i=0;i<2;++i) {
+        arena();
+        players[1].pos.y=320*256;
+        players[i].item=RICOCHET;
+        tick(i ? K_FIRE2 : K_FIRE);
+        assert(eliminated==(1u<<i) && result==2-i);
+        assert(players[1-i].wins==1 && !players[i].wins && !tanks_draws());
+    }
+    // This diagonal reaches the bottom edge, the top-right corner, then
+    // the bottom again. Only the fourth span returns through the shooter.
+    arena();
+    players[0].pos=(Point){102*256,352*256};
+    players[1].pos.y=416*256;
+    players[0].dir=8;
+    players[0].item=RICOCHET;
+    tick(K_FIRE);
+    assert(beams[0].span[1].x1==621 && beams[0].span[1].y1==51);
+    assert(eliminated==1 && result==2);
+
+    // P2 lies on the initial segment in one case and only on the first
+    // reflected segment in the other. Neither path returns through P1.
+    for (unsigned reflected=0;reflected<2;++reflected) {
+        arena();
+        players[0].dir=15;
+        players[0].item=RICOCHET;
+        players[1].pos=reflected ? (Point){286*256,360*256} : (Point){269*256,384*256};
+        tick(K_FIRE);
+        assert(eliminated==2 && result==1 && players[0].wins==1);
+    }
+
+    // Repeated crossings by a single ray affect each player only once.
+    // The four shield combinations cover a draw, either winner and no loss.
+    for (unsigned shields=0;shields<4;++shields) {
+        arena();
+        players[0].shield=shields&1;
+        players[1].shield=shields>>1;
+        players[0].item=RICOCHET;
+        tick(K_FIRE);
+        assert(!players[0].shield && !players[1].shield);
+        assert(eliminated==(3u^shields));
+        assert(result==(shields==0 ? 3u : shields==3 ? 0u : shields));
+        assert(players[0].wins==(shields==1) && players[1].wins==(shields==2));
+        assert(tanks_draws()==(shields==0));
+        tick(0);
+        assert(!players[0].beam_ticks && tanks_draws()==(shields==0));
+    }
+    // Damage is limited per beam, not per frame. Two beams can break both
+    // shields and then eliminate both players in the same frame.
+    arena();
+    players[0].shield=players[1].shield=1;
+    players[0].item=players[1].item=RICOCHET;
+    tick(K_FIRE|K_FIRE2);
+    assert(!players[0].shield && !players[1].shield);
+    assert(result==3 && eliminated==3 && tanks_draws()==1);
+}
 static void test_random_rays(void) {
     unsigned hist[2][3]={{0}}, pairs=0;
     arena();
-    // The two paths are parallel, so this runs through many uses in one round.
+    // Parallel paths each cross only their owner. Restore shields on every
+    // shot to keep all 600 pairs in one uninterrupted RNG sequence.
     players[1].pos.y=320*256;
     // A full set out of reach keeps frame 900 from consuming a random draw.
     for (unsigned i=0;i<DROPS;++i) drops[i]=(Drop){{32+(int)i*64,64},1};
     for (int n=0;n<600;++n) {
         players[0].item=players[1].item=RICOCHET;
+        players[0].shield=players[1].shield=1;
         uint32_t rng=random_state;
         unsigned p1=maze_random(&rng)%3, p2=maze_random(&rng)%3;
         tick(K_FIRE|K_FIRE2);
+        assert(!result && !players[0].shield && !players[1].shield);
         assert(random_state==rng && beams[0].count==6+p1 && beams[1].count==6+p2);
         pairs|=1u<<(3*p1+p2);
         tanks_draw(video);
@@ -412,7 +477,7 @@ static void stress(void) {
     }
 }
 int main(void) {
-    test_motion(); test_bounces(); test_items(); test_pickups(); test_random_rays(); test_round(); stress();
-    puts("PASS_TANK: 64 directions, 10 dots, bounce self-hits, four pickups on fixed 15s ticks, 180s rounds, match summaries, draws, play time and 60k random frames");
+    test_motion(); test_bounces(); test_items(); test_pickups(); test_ray_hits(); test_random_rays(); test_round(); stress();
+    puts("PASS_TANK: 64 directions, 10 dots, dot and RAY self-hits, four pickups on fixed 15s ticks, 180s rounds, match summaries, draws, play time and 60k random frames");
     return 0;
 }

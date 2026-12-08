@@ -369,6 +369,45 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         end
     endtask
 
+    // An axial RAY traverses its owner's spawn on every return trip,
+    // regardless of where the generated corridor ends. P2 is on another row.
+    task automatic check_ray_self_hit;
+        integer shielded;
+        begin
+            press(ENTER,1);
+            for (shielded=0;shielded<=1;shielded=shielded+1) begin
+                if (shielded[0]) give_item(1);
+                give_item(4);
+                if (objects[9:0]!==64 || objects[18:10]!==96 || objects[24:19]!==0 ||
+                    objects[50:42]!==416 || objects[25]!==shielded[0])
+                    $fatal(1,"Unexpected RAY spawn or shield state");
+                press(16'h0010,1);
+                // The first two reflected spans both cross x=64. A shield
+                // must absorb the entire event, not just the first crossing.
+                if (!objects[2048+31] || !objects[2048+96+31] || !objects[2048+192+31] ||
+                    objects[2048+32+:10]<=64 || objects[2048+96+32+:10]>=64 ||
+                    objects[2048+192+32+:10]<=64)
+                    $fatal(1,"RAY did not cross P1 on successive reflections");
+                if (objects[25]!==0 || objects[26]!== !shielded[0] || objects[58]!==0)
+                    $fatal(1,"Incorrect reflected RAY result, shield=%0d",shielded);
+                check_text(0,4,"0");
+                check_text(0,26,shielded[0] ? "0" : "1");
+                frame();
+                if (objects[2048+:1536]!==0 || objects[25]!==0 ||
+                    objects[26]!== !shielded[0] || objects[58]!==0)
+                    $fatal(1,"RAY persisted or repeated a hit on the next frame");
+                press(16'h2000,1);
+                if (objects[25] || objects[26] || objects[58] || objects[2048+:1536]!==0 ||
+                    dut.ram.mem[match_tick_word]!==0)
+                    $fatal(1,"Reset retained RAY state");
+                check_text(0,4,"0");
+                check_text(0,26,"0");
+            end
+            press(ESC,0);
+            $display("PASS_RAY_SELF_HIT P2 scores, one frame, one shield per activation, reset");
+        end
+    endtask
+
     task automatic check_fixed(input integer row, last, hundredths);
         begin
             check_number(row,last-3,hundredths/100);
@@ -646,7 +685,10 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         idle();
         if (screen[5:0] !== 0) $fatal(1,"Warm reset failed to restore default selection");
         check_text(10,10,"TANK BATTLE");
-        if (effects) check_normal_dots();
+        if (effects) begin
+            check_normal_dots();
+            check_ray_self_hit();
+        end
         $display("PASS_ARCADE cycles=%0d",cycles);
         $finish;
     end

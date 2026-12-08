@@ -193,7 +193,12 @@ static void action(unsigned i,unsigned held,unsigned edge,unsigned *hits) {
                 beam_make(&beams[i],q.x,q.y,v.x,v.y,p->item==LASER,reflections);
                 p->tagged=0;
                 if (p->item==LASER) p->charge=CHARGE;
-                else p->beam_ticks=1;
+                else {
+                    p->beam_ticks=1;
+                    // Skip the outbound span at the owner's centre. A single
+                    // RAY can hit each player once, even on overlapping spans.
+                    if (beam_hits_from(&beams[i],1,q.x,q.y)) hit(i,hits);
+                }
             }
             p->item=0;
             p->cooldown=18;
