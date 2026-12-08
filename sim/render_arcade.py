@@ -17,6 +17,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENS = ("menu", "tanks", "cards", "perf", "loader")
+EXTRAS = ("mine", "charge", "laser", "ray", "stamp")
 
 
 def read_snapshot(path, mode):
@@ -29,7 +30,7 @@ def read_snapshot(path, mode):
         if not re.fullmatch(r"[0-9a-fA-FxX]+", word):
             raise ValueError(f"{path}: invalid hex word {i}")
         n = int(word.lower().replace("x", "0"), 16)
-        bits = 32 if i == 0 else 512 if i == 1 else 12
+        bits = 32 if i == 0 else 2816 if i == 1 else 12
         if n.bit_length() > bits:
             raise ValueError(f"{path}: word {i} does not fit in {bits} bits")
         if i == 0 and n & 7 != mode:
@@ -57,12 +58,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=Path("."))
     parser.add_argument("--out", type=Path, default=Path("screenshots"))
-    parser.add_argument("--screens", choices=SCREENS, nargs="+", default=SCREENS)
+    parser.add_argument("--screens", choices=SCREENS + EXTRAS, nargs="+", default=SCREENS)
     parser.add_argument("--jobs", type=int, default=min(5, os.cpu_count() or 1))
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    states = {name: read_snapshot(args.input / (name + ".txt"), SCREENS.index(name))
+    states = {name: read_snapshot(args.input / (name + ".txt"), 1 if name in EXTRAS else SCREENS.index(name))
               for name in args.screens}
     args.out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="arcade-video-") as tmp:

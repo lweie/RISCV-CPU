@@ -14,6 +14,7 @@ $(BUILD):
 	mkdir -p $@
 $(BUILD)/%.o: %.c arcade.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/tanks.o: tank_map.h tank_beams.h
 $(BUILD)/%.o: %.S | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/start.o: ../start.S | $(BUILD)

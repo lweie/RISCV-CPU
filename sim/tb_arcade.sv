@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
-// Boot the shipped RV32IM firmware. The only shortcuts are a faster baud
-// ratio and stepping the VGA scanner to the next vertical blank. All input,
-// including all uploads, goes through the actual UART pin.
+// Boot the shipped RV32IM firmware with accelerated frame boundaries and
+// optional scene fixtures below. All keys and uploads go through the UART
+// pin, with selectable accelerated or board timing.
 module tb_arcade #(parameter BOARD_BAUD = 0);
     localparam [15:0] ENTER = 16'h0400, ESC = 16'h0800, PAUSE = 16'h1000,
                       DOWN = 16'h0002, BOTH = 16'h0231; // W + F + Up + RCtrl
@@ -18,12 +18,12 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
     integer cycles = 0, polls = 0, displays = 0, launches = 0;
     reg [3:0] perf_seen = 0;
     wire [31:0] screen = dut.video.view;
-    wire [511:0] objects = dut.video.objects;
-    reg [511:0] frozen;
+    wire [2815:0] objects = dut.video.objects;
+    reg [2815:0] frozen;
 
     always @(posedge clk) if (!reset) begin
         cycles <= cycles + 1;
-        if (cycles > 1200000)
+        if (cycles > 3000000)
             $fatal(1,"Timeout pc=%h view=%h frame=%0d",dut.pc,screen,dut.frame_no);
         if (dut.uart.overflow || dut.uart.invalid)
             $fatal(1,"UART overflow or framing error at cycle %0d",cycles);
@@ -84,13 +84,40 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
     endtask
 
     task automatic frame;
-        integer mark;
+        integer mark,start;
+        reg [31:0] previous_view;
+        reg [2815:0] previous_objects;
+        reg [11:0] previous_hud;
         begin
             mark = displays;
+            start = cycles;
+            previous_view = screen;
+            previous_objects = objects;
+            previous_hud = dut.video.text_ram[1];
             dut.video.h = 799;
             dut.video.v = 479;
             while (displays == mark) @(negedge clk);
             idle();
+            if (cycles-start>=420000) $fatal(1,"Game tick exceeded one frame");
+            if (dut.video.front_view!==previous_view || dut.video.front!==previous_objects ||
+                dut.video.display_text[1]!==previous_hud) $fatal(1,"Frame publication mismatch");
+            if (cycles-start>20000) $display("Scene tick %0d cycles",cycles-start);
+        end
+    endtask
+
+    // Optional deterministic scene fixtures. Only move the pickup and opposing
+    // avatar in simulated RAM. Collection, effects, timing, hits and MMIO
+    // publication all go through the unmodified resident program.
+    integer player_word, drop_word;
+    task automatic give_item(input integer item);
+        integer idx;
+        begin
+            idx = drop_word + 3*(item-1);
+            dut.ram.mem[idx] = objects[9:0];
+            dut.ram.mem[idx+1] = objects[18:10];
+            dut.ram.mem[idx+2] = 0;
+            frame();
+            if (objects[(11+item)*32+:32]!==0) $fatal(1,"Pickup not consumed");
         end
     endtask
 
@@ -110,7 +137,7 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
             f = $fopen({name,".txt"},"w");
             if (!f) $fatal(1,"Cannot open %s.txt",name);
             $fdisplay(f,"%08h", screen);
-            $fdisplay(f,"%0128h", objects);
+            $fdisplay(f,"%0704h", objects);
             for (i=0; i<1200; i=i+1) begin
                 if (^dut.video.text_ram[i] === 1'bx)
                     $fatal(1,"Uninitialized text cell %0d in %s",i,name);
@@ -167,13 +194,13 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         if (objects[9:0] !== 64 || objects[41:32] !== 576) $fatal(1,"Tank spawn");
         press(BOTH,1);
         if (objects[9:0] !== 66 || objects[41:32] !== 574 ||
-            objects[2*32+19] !== 1 || objects[5*32+19] !== 1)
+            objects[2*32+19] !== 1 || objects[7*32+19] !== 1)
             $fatal(1,"Simultaneous controls failed %h",objects);
         // The released controls must leave both bodies at rest. The two
         // moving dots should now be visible clear of their sprites.
         repeat (5) frame();
         if (objects[9:0] !== 66 || objects[41:32] !== 574 ||
-            objects[2*32+:10] !== 90 || objects[5*32+:10] !== 550)
+            objects[2*32+:10] !== 90 || objects[7*32+:10] !== 550)
             $fatal(1,"Release or dot movement failed %h",objects);
         snapshot("tanks");
         frozen = objects;
@@ -183,6 +210,51 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
         if (objects !== frozen) $fatal(1,"Game changed while paused");
         press(PAUSE,1);
         if (screen[8] !== 0) $fatal(1,"Failed to resume");
+        press(16'h0008,1);
+        if (objects[24:19]!==1) $fatal(1,"Expected one 5.625 degree turn");
+        press(16'h2000,1);
+        if (objects[1024+:896]===frozen[1024+:896]) $fatal(1,"Map did not change");
+        if ($value$plusargs("PLAYERS=%d",player_word) &&
+            $value$plusargs("DROPS=%d",drop_word)) begin
+            give_item(4);
+            // Show a non-axial path so the individual reflected segments
+            // can be distinguished in the VGA capture.
+            packet(16'h8); repeat (5) frame(); packet(0);
+            if (objects[24:19]!==5) $fatal(1,"Unexpected heading before ray");
+            press(16'h10,1);
+            if (!objects[2048+31] || !objects[2048+3*96+31]) $fatal(1,"Missing ray");
+            snapshot("ray");
+            frame();
+            if (objects[2048+:384]!==0) $fatal(1,"Ray lasted longer than one frame");
+            packet(16'h4); repeat (5) frame(); packet(0);
+            if (objects[24:19]!==0) $fatal(1,"Unexpected heading after ray");
+            give_item(2);
+            press(16'h10,1);
+            if (!objects[512+19]) $fatal(1,"Missing marker");
+            snapshot("mine");
+            give_item(3);
+            press(16'h10,1);
+            if (!objects[27] || objects[2048+31]) $fatal(1,"Charge failed");
+            snapshot("charge");
+            repeat (30) frame();
+            if (objects[27] || objects[2048+:32]>>30!=3) $fatal(1,"Missing wide stripe");
+            snapshot("laser");
+            // Put P2 at the centre of an open cell on the next tick.
+            dut.ram.mem[player_word+10]=320*256;
+            dut.ram.mem[player_word+11]=96*256;
+            frame();
+            if (!objects[32+26]) $fatal(1,"No defeat event");
+            repeat (12) frame();
+            if (objects[63:60]!==4 || screen[8]) $fatal(1,"Death stamp timing");
+            snapshot("stamp");
+            repeat (33) frame();
+            if (screen[8]!==1) $fatal(1,"Missing result overlay");
+            repeat (60) frame();
+            if (screen[8] || objects[32+26] || objects[41:32]!==576)
+                $fatal(1,"No automatic next round");
+            check_text(0,4,"1");
+            $display("PASS_TANK_SCENES");
+        end
 
         press(ESC,0);
         press(DOWN,0);

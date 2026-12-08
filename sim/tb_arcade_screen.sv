@@ -6,7 +6,7 @@ module tb_arcade_screen;
     wire [11:0] rgb;
     wire hs, vs;
     wire [31:0] frame_no;
-    reg [511:0] snapshot [0:1201];
+    reg [2815:0] snapshot [0:1201];
     integer i, xx, yy, fd;
     reg [11:0] first_pixel;
     integer varied;
@@ -22,10 +22,10 @@ module tb_arcade_screen;
         fd = $fopen("screen.rgb","wb");
         if (!fd) $fatal(1,"cannot write raw RGB");
         repeat (3) @(negedge clk);
-        dut.view = snapshot[0][31:0];
-        dut.objects = snapshot[1];
+        dut.front_view = snapshot[0][31:0];
+        dut.front = snapshot[1];
         for (i=0; i<1200; i=i+1)
-            dut.text_ram[i] = snapshot[2+i][11:0];
+            dut.display_text[i] = snapshot[2+i][11:0];
         reset = 0;
         // The first active edge reads glyph RAM and latches h/v. RGB/sync
         // for that pair appear together at the following active edge.
@@ -46,7 +46,7 @@ module tb_arcade_screen;
         end
         $fclose(fd);
         if (!varied || frame_no!==1) $fatal(1,"constant output or bad frame counter");
-        $display("PASS_ARCADE_SCREEN mode=%0d pixels=307200 clocks=420000",dut.view[2:0]);
+        $display("PASS_ARCADE_SCREEN mode=%0d pixels=307200 clocks=420000",dut.front_view[2:0]);
         $finish;
     end
 endmodule

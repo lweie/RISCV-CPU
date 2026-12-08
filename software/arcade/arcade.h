@@ -8,10 +8,11 @@ enum {
     K_RIGHT2 = 1u<<8, K_FIRE2 = 1u<<9, K_OK = 1u<<10, K_ESC = 1u<<11,
     K_PAUSE = 1u<<12, K_RESET = 1u<<13
 };
-void tanks_init(void);
+void tanks_init(uint32_t seed);
 void tanks_step(uint32_t keys, uint32_t pressed);
 void tanks_draw(volatile uint32_t *v);
 uint32_t tanks_hud(void);
+uint32_t tanks_loadout(unsigned index);
 void cards_init(void);
 void cards_step(uint32_t keys, uint32_t pressed);
 void cards_draw(volatile uint32_t *v);

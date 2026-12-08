@@ -52,14 +52,20 @@ static void banner(const char *message, const char *hint) {
 static unsigned tank_hud(void) {
     static const char *const names[] = {"", "P1 WINS ROUND", "P2 WINS ROUND",
                                         "ROUND DRAW", "P1 WINS MATCH", "P2 WINS MATCH"};
+    static const char *const items[] = {"     ","     ","MINE ","LASER","RAY  ","POWER"};
     unsigned h = tanks_hud(), state = (h>>16)&255, seconds = h>>24;
-    put(0, 2, GOLD, "P1");
-    decimal(0, 5, GOLD, h&255);
+    for (unsigned i=0;i<2;++i) {
+        unsigned k=tanks_loadout(i), x=i ? 23 : 1, pen=i ? BLUE : GOLD;
+        put(0,x,pen,i ? "P2" : "P1");
+        decimal(0,x+3,pen,(h>>(i*8))&255);
+        decimal(0,x+5,WHITE,k&15);
+        put(0,x+6,DIM,"/5");
+        put(0,x+9,GREEN,k&16 ? "+" : " ");
+        put(0,x+11,CYAN,items[k>>8]);
+    }
     put(0, 18, WHITE, "00 S");
     decimal(0, 18+(seconds<10), WHITE, seconds);
-    put(0, 33, BLUE, "P2");
-    decimal(0, 36, BLUE, (h>>8)&255);
-    if (state) banner(names[state], state>=4 ? "ENTER REMATCH" : "ENTER NEXT ROUND");
+    if (state) banner(names[state], state>=4 ? "NEW MATCH" : "NEXT ROUND");
     return !!state;
 }
 
@@ -156,7 +162,7 @@ static void receive(unsigned b, unsigned frame) {
 static void enter(unsigned next) {
     mode=next; paused=0;
     clear(0,1200);
-    if (mode==TANKS) tanks_init();
+    if (mode==TANKS) tanks_init(PERF[0]);
     if (mode==CARDS) cards_init();
     if (mode==LOADER) { status=READY; prefix=0; }
     if (mode==BENCH) benchmark();

@@ -1,5 +1,5 @@
 // 640x480 at 60 Hz. Screen RAM is 40x30 words (colour index, ASCII).
-// Firmware begins updates at y=480. One registered text lookup, then RGB
+// Firmware begins updates at y=482. One registered text lookup, then RGB
 // and sync are sampled together to keep the two game renderers aligned.
 module arcade_video (
     input wire clk, reset, ctrl_write, text_write,
@@ -9,23 +9,42 @@ module arcade_video (
 );
     reg [9:0] h,v,x,y;
     reg [31:0] view;
-    reg [511:0] objects;
+    // A complete arena consists of 64 scene words and two 12-word strips
+    // of line segments. Publish the previous tick at the start of blanking,
+    // so even a slow map rebuild cannot tear a wall or skip a one-tick flash.
+    reg [2815:0] objects;
+    reg [2815:0] front;
+    reg [31:0] front_view;
+    reg ready;
     // 0 menu, 1 tanks, 2 cards, 3 benchmark, 4 loader, 7 blank.
-    wire [2:0] mode = view[2:0];
-    wire banner = view[8];
-    wire [1:0] choice = view[5:4];
+    wire [2:0] mode = front_view[2:0];
+    wire banner = front_view[8];
+    wire [1:0] choice = front_view[5:4];
+    integer word_id;
     always @(posedge clk) begin
         if (reset) begin
             h <= 0; v <= 0; frame_no <= 0; view <= 7; objects <= 0;
+            front_view <= 7; front <= 0; ready <= 0;
         end else begin
             if (h == 799) begin
                 h <= 0;
                 v <= v == 524 ? 0 : v + 1'b1;
-                if (v == 479) frame_no <= frame_no + 1'b1;
+                if (v == 481) frame_no <= frame_no + 1'b1;
+                if (v == 479) begin
+                    if (ready) begin
+                        front <= objects;
+                        front_view <= view;
+                        ready <= 0;
+                    end
+                end
             end else h <= h + 1'b1;
             if (ctrl_write) begin
-                if (addr[11:0] == 0) view <= wdata;
-                if (addr[11:6] == 1) objects[addr[5:2]*32 +: 32] <= wdata;
+                if (addr[11:0] == 0) begin view <= wdata; ready <= 1; end
+                for (word_id=0; word_id<88; word_id=word_id+1)
+                    if (addr[11:0] == 64+4*word_id) begin
+                        objects[word_id*32 +: 32] <= wdata;
+                        ready <= 0;
+                    end
             end
         end
     end
@@ -39,12 +58,28 @@ module arcade_video (
     wire [4:0] cy = wide_row ? 5'd4 : text_y[8:4];
     wire [10:0] index = cy * 11'd40 + cx;
     (* ram_style = "block" *) reg [11:0] text_ram [0:1199];
+    (* ram_style = "block" *) reg [11:0] display_text [0:1199];
+    // Transfer the completed HUD in the first 1,201 clocks of blanking.
+    // The CPU is notified only after this snapshot, before the next tick.
+    wire [10:0] copy_index = v==480 ? h : 11'd800+h;
+    reg [10:0] copy_addr;
+    reg [11:0] copy_data;
+    reg copying, copy_write;
+    always @(posedge clk) begin
+        if (reset) copying <= 0;
+        else if (v==479 && h==799) copying <= ready;
+        else if (v==481 && h==399) copying <= 0;
+        copy_write <= !reset && copying;
+        copy_addr <= copy_index;
+        copy_data <= text_ram[copy_index];
+    end
     reg [11:0] glyph;
     reg wide;
     reg [2:0] gx,gy;
     always @(posedge clk) begin
         if (text_write && addr[16:2] < 1200) text_ram[addr[12:2]] <= wdata[11:0];
-        glyph <= text_ram[index];
+        if (copy_write) display_text[copy_addr] <= copy_data;
+        glyph <= display_text[index];
         x <= h; y <= v; wide <= wide_row;
         gx <= (wide_row ? text_x[4:2] : h[3:1]) - 1'b1;
         gy <= wide_row ? v[4:2] : text_y[3:1];
@@ -64,9 +99,10 @@ module arcade_video (
             default: pen = 12'hffe;
         endcase
     end
-    wire [11:0] tanks, cards;
-    tank_renderer arena(.x(x), .y(y), .data(objects), .rgb(tanks));
-    card_renderer spire(.x(x), .y(y), .data(objects), .rgb(cards));
+    wire [11:0] tanks, cards, beams;
+    tank_renderer arena(.x(x), .y(y), .data(front[2047:0]), .rgb(tanks));
+    tank_beams rays(.x(x), .y(y), .data(front[2815:2048]), .rgb(beams));
+    card_renderer spire(.x(x), .y(y), .data(front[511:0]), .rgb(cards));
 
     // Synthwave skyline, steps and sea. The CRT title uses double-size cells.
     wire [9:0] center = x < 320 ? 319-x : x-320;
@@ -111,7 +147,7 @@ module arcade_video (
                 color = 12'h113;
             if (ink) color = wide && y[4] ? 12'h6ef : pen;
         end else begin
-            color = mode == 1 ? tanks : cards;
+            color = mode == 1 ? (beams != 0 ? beams : tanks) : cards;
             if (mode == 1 && y < 32)
                 color = y>=8 && y<24 && ink ? pen : 12'h123;
             if (banner && y >= 208 && y < 272 && center < 226)

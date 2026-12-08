@@ -1,103 +1,170 @@
-// From repo root: cc -std=c11 -O2 sim/test_tank.c -o test_tank && ./test_tank
+// Native game rules. Test UI data exactly as sent to the Verilog renderer.
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "../software/arcade/tanks.c"
 
-static void tick(unsigned key) { tanks_step(key,key); }
-static void verify_map(void)
-{
-    uint32_t hash = 0;
-    for (int i=0; i<14; ++i) {
-        hash = ((hash<<5) | (hash>>27)) ^ map[i].left;
-        hash = ((hash<<5) | (hash>>27)) ^ map[i].top;
+static uint32_t video[88];
+static void tick(unsigned k) { tanks_step(k,k); }
+static void wait_ticks(unsigned n) { while (n--) tick(0); }
+static void arena(void) {
+    tanks_init(91);
+    // A large open test room with the real perimeter.
+    for (unsigned i=0;i<14;++i) {
+        map[i].left=i<13 ? 0x80001 : 0;
+        map[i].top=i==0 || i==13 ? 0x7ffff : 0;
     }
-    assert(hash == 0x4f6583d8); // Same checksum in tb_tank_renderer.sv
-    // Flood-fill the centres using the actual collision test.
-    int seen[13][19] = {{0}};
-    Point queue[13*19] = {{1,1}};
-    seen[1][1] = 1;
-    int count = 1;
-    for (int head=0; head<count; ++head) {
-        int col = queue[head].x, row = queue[head].y;
-        int x = 32+32*col, y = 64+32*row;
-        assert(!blocked(x,y,BODY));
-        for (int dir=0; dir<8; dir+=2) {
-            if (blocked(x+16*dx[dir],y+16*dy[dir],BODY)) continue;
-            int nx = col+dx[dir], ny = row+dy[dir];
-            assert(nx>=0 && nx<19 && ny>=0 && ny<13);
-            if (!seen[ny][nx]) {
-                queue[count++] = (Point){nx,ny};
-                seen[ny][nx] = 1;
-            }
+    for (unsigned i=0;i<DROPS;++i) drops[i].delay=900;
+    players[0].pos=(Point){256*256,256*256};
+    players[1].pos=(Point){448*256,256*256};
+}
+static void grant(unsigned item) {
+    drops[item-1]=(Drop){pixels(players[0].pos),0};
+    tick(0);
+    if (item==SHIELD) assert(players[0].shield);
+    else assert(players[0].item==item);
+}
+static void test_motion(void) {
+    tanks_init(11);
+    tanks_draw(video);
+    assert(video[0]==0x18040 && video[1]==(0x68240 | (32u<<19)));
+    assert(tanks_hud()==0x5a000000);
+    for (unsigned i=0;i<14;++i) {
+        assert(video[32+2*i]==map[i].left);
+        assert(video[33+2*i]==map[i].top);
+    }
+    for (unsigned i=0;i<4;++i) {
+        assert((video[12+i]>>19)==i+1);
+        assert(!blocked(drops[i].pos.x,drops[i].pos.y,BODY));
+        for (unsigned j=0;j<i;++j) assert(!inside(drops[i].pos,drops[j].pos,35));
+    }
+    for (unsigned i=1;i<=64;++i) {
+        tanks_step(K_RIGHT|K_LEFT2,0);
+        assert(players[0].dir==(i&63) && players[1].dir==((32u-i)&63));
+        Point v=heading(players[0].dir);
+        int scale=v.x*v.x+v.y*v.y;
+        assert(scale>65000 && scale<66000);
+    }
+    tick(K_UP|K_UP2|K_FIRE|K_FIRE2);
+    assert(pixel(players[0].pos.x)==66 && pixel(players[1].pos.x)==574);
+    assert(dots[0].life && dots[5].life);
+    for (unsigned i=1;i<100;++i) tanks_step(K_FIRE|K_FIRE2,0);
+    assert(!tanks_loadout(0) && !tanks_loadout(1));
+    tanks_draw(video);
+    for (unsigned i=2;i<12;++i) assert(video[i]&(1u<<19));
+    wait_ticks(144);
+    assert(tanks_loadout(0)==5 && tanks_loadout(1)==5);
+    arena();
+    players[0].pos=(Point){32*256,64*256};
+    players[0].dir=32;
+    tick(K_FIRE);
+    wait_ticks(5);
+    assert(dots[0].dx>0);
+    // Equal velocity in all directions, including small subpixel components.
+    for (unsigned a=0;a<64;++a) {
+        arena();
+        players[0].dir=a;
+        for (int t=0;t<20;++t) tanks_step(K_UP,0);
+        Point q=pixels(players[0].pos);
+        assert(inside(q,(Point){256,256},41) && !inside(q,(Point){256,256},39));
+    }
+}
+static void test_items(void) {
+    arena();
+    grant(SHIELD);
+    grant(MINE);
+    tanks_step(K_FIRE,0);
+    assert(!traps[0].age && players[0].item==MINE);
+    tick(K_FIRE);
+    assert(traps[0].pos.x==236 && traps[0].pos.y==256);
+    wait_ticks(HIDE-1); tanks_draw(video);
+    assert(video[16]&(1u<<19));
+    tick(0); tanks_draw(video);
+    assert(!video[16] && traps[0].age && !result);
+    players[1].pos=(Point){230*256,256*256};
+    tick(0);
+    assert(result==1 && eliminated==2 && !players[0].shield);
+    assert(traps[0].flash==BLAST && !traps[0].age);
+    arena();
+    grant(MINE); tick(K_FIRE);
+    players[0].pos=(Point){236*256,256*256};
+    players[1].pos=(Point){272*256,256*256};
+    wait_ticks(HIDE);
+    assert(result==3 && eliminated==3);
+    arena();
+    grant(MINE); tick(K_FIRE);
+    players[0].pos=(Point){236*256,256*256};
+    wait_ticks(HIDE);
+    assert(result==2 && eliminated==1);
+    arena();
+    grant(LASER);
+    map[6].left |= 1u<<10;
+    players[1].shield=1;
+    tick(K_FIRE);
+    assert(players[0].charge==CHARGE);
+    wait_ticks(CHARGE-1);
+    assert(players[1].shield && !players[0].beam_ticks);
+    tick(0); tanks_draw(video);
+    assert(players[0].beam_ticks==WIDE_TIME && !players[1].shield && video[64]>>30==3);
+    wait_ticks(WIDE_TIME-1);
+    assert(players[0].beam_ticks==1 && !result); // shield only spent once
+    tick(0); tanks_draw(video);
+    assert(!video[64] && !players[0].beam_ticks);
+    arena();
+    grant(RICOCHET);
+    players[1].pos.y=320*256;
+    tick(K_FIRE); tanks_draw(video);
+    assert(!players[0].charge && beams[0].count==4 && (video[73]>>31)==1);
+    tick(0); tanks_draw(video);
+    for (int i=64;i<88;++i) assert(!video[i]);
+    // A timed respawn must be in bounds and out of reach of both players.
+    arena();
+    grant(SHIELD); wait_ticks(900);
+    assert(!drops[0].delay);
+    assert(!inside(drops[0].pos,pixels(players[0].pos),56));
+    assert(!inside(drops[0].pos,pixels(players[1].pos),56));
+}
+static void test_round(void) {
+    arena();
+    grant(LASER); tick(K_FIRE); wait_ticks(CHARGE);
+    assert(eliminated==2 && result==1 && players[0].wins==1);
+    assert(((tanks_hud()>>16)&255)==0);
+    tick(K_OK); wait_ticks(11); tanks_draw(video);
+    assert((video[1]>>28)==4 && (video[1]&(1u<<26)));
+    wait_ticks(CG-12);
+    assert(((tanks_hud()>>16)&255)==1);
+    wait_ticks(NEXT-CG);
+    assert(!result && !eliminated && !ticks && players[0].wins==1);
+    players[1].pos=(Point){96*256,96*256};
+    tick(K_FIRE); wait_ticks(7);
+    assert(result==4 && players[0].wins==2);
+    wait_ticks(NEXT);
+    assert(!result && !players[0].wins && !players[1].wins);
+    ticks=ROUND_TICKS-1; tick(0);
+    assert(result==3 && !eliminated);
+    tick(K_OK); assert(!result);
+}
+static void stress(void) {
+    tanks_init(379);
+    uint32_t rng=0x12345678, last=0;
+    for (int i=0;i<60000;++i) {
+        if (i%12==0) rng=1664525u*rng+1013904223u;
+        unsigned k=(rng>>20)&1023;
+        tanks_step(k,k&~last);
+        last=k;
+        for (unsigned j=0;j<2;++j) {
+            Point p=pixels(players[j].pos);
+            assert(!blocked(p.x,p.y,BODY));
+        }
+        assert(!overlaps(pixels(players[0].pos),pixels(players[1].pos),22));
+        for (unsigned j=0;j<2*SLOTS;++j) if (dots[j].life) {
+            Point d=pixels(dots[j].pos);
+            assert(!blocked(d.x,d.y,BEAD));
         }
     }
-    assert(count == 13*19);
 }
-
-static void play(unsigned input)
-{
-    players[1].pos = (Point){128,96};
-    tick(input);
-    for (int i=0; i<20; ++i) tick(0);
-}
-
-int main(void)
-{
-    uint32_t regs[9];
-    verify_map();
-    tanks_init();
-    tanks_draw(regs);
-    assert(regs[0]==0x18040 && regs[1]==0x268240 && regs[8]==0xc0140);
-    assert(tanks_hud()==0x5a000000);
-    tick(K_UP | K_UP2 | K_FIRE | K_FIRE2);
-    assert(players[0].pos.x==66 && players[1].pos.x==574);
-    assert(dots[0].life && dots[3].life);
-    for (int i=0; i<21; ++i) tanks_step(K_UP|K_UP2,0);
-    assert(dots[0].dx<0 && dots[3].dx>0); // Reflected by the two opposite walls
-    for (int i=0; i<50; ++i) tanks_step(K_UP|K_UP2,0);
-    assert(players[0].pos.x==130 && players[1].pos.x==510);
-    tick(K_RIGHT|K_LEFT2);
-    assert(players[0].dir==1 && players[1].dir==3);
-    tanks_init();
-    play(K_FIRE|K_FIRE2);
-    assert(result==3 && (tanks_hud()&0xffff)==0);
-    tick(K_OK);
-    play(K_FIRE);
-    assert(result==1 && players[0].wins==1);
-    tick(K_OK);
-    play(K_FIRE);
-    assert(result==4 && players[0].wins==2);
-    tick(K_OK);
-    assert(tanks_hud()==0x5a000000);
-    play(K_FIRE2);
-    assert(result==2 && players[1].wins==1);
-    tick(K_OK);
-    play(K_FIRE2);
-    assert(result==5 && players[1].wins==2);
-    tick(K_OK);
-    players[0].pos = (Point){320,256};
-    tick(0);
-    tanks_draw(regs);
-    assert(!regs[8] && (regs[0]&(1u<<23)));
-    dots[3] = (Dot){{312,256},4,0,10};
-    tick(0);
-    assert(!result && !players[0].shield && !dots[3].life);
-    for (int i=2; i<ROUND_TICKS; ++i) tick(0);
-    assert(tanks_hud()==0x30000);
-    tick(K_OK);
-
-    // Concurrent held keys, turns and repeated inputs must never escape the arena.
-    uint32_t rng=0x12345678, last=0;
-    for (int i=0; i<60000; ++i) {
-        if (i%12==0) rng = 1664525u*rng+1013904223u;
-        unsigned k = (rng>>20)&1023;
-        tanks_step(k,(k&~last)|K_OK);
-        last = k;
-        for (unsigned j=0; j<2; ++j)
-            assert(!blocked(players[j].pos.x,players[j].pos.y,BODY));
-        assert(!near_point(players[0].pos,players[1].pos,22));
-        for (unsigned j=0; j<6; ++j)
-            if (dots[j].life) assert(!blocked(dots[j].pos.x,dots[j].pos.y,BEAD));
-    }
-    puts("PASS_TANK");
+int main(void) {
+    test_motion(); test_items(); test_round(); stress();
+    puts("PASS_TANK: 64 directions, 10 dots, pickups, time windows, defeat and 60k random frames");
+    return 0;
 }
