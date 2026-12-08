@@ -13,9 +13,9 @@ from winserial import DCB, Serial, port_name
 
 class WireTests(unittest.TestCase):
     def test_keyboard_order_and_simultaneous_keys(self):
-        for i, key in enumerate((87, 83, 65, 68, 74, 38, 40, 37, 39, 163, 13, 27, 32, 82)):
+        for i, key in enumerate((87, 83, 65, 68, 74, 38, 40, 37, 39, 0x61, 13, 27, 32, 82)):
             self.assertEqual(host.sample({key}.__contains__, True), 1 << i)
-        held = {87, 74, 38, 163}  # W, J, Up, RCtrl
+        held = {87, 74, 38, 0xBC}  # W, J, Up, comma
         self.assertEqual(host.keyboard_packet(host.sample(held.__contains__, True)),
                          bytes.fromhex("a5 31 02 96"))
 
@@ -26,15 +26,26 @@ class WireTests(unittest.TestCase):
         self.assertEqual(sample(ord("J")), 0x10)
         self.assertEqual(sample(ord("F")), 0x400)
         self.assertEqual(sample(ord("F"), 0x0D), 0x400)
-        self.assertEqual(sample(ord("1"), 0xA2, 0x23), 0)  # top row, left Ctrl, End
-        for keys in ((0x61,), (0xA3,), (0x61, 0xA3)):
+        # Top-row 1, both Ctrl keys, End, period and numpad decimal.
+        self.assertEqual(sample(ord("1"), 0xA2, 0xA3, 0x23, 0xBE, 0x6E), 0)
+        for keys in ((0x61,), (0xBC,), (0x61, 0xBC)):
             self.assertEqual(sample(*keys), 0x200)
             self.assertEqual(host.keyboard_packet(sample(ord("W"), ord("J"), 0x26, *keys)),
                              bytes.fromhex("a5 31 02 96"))
             self.assertEqual(host.sample(keys.__contains__, False), 0)
         # Overlap, then release either physical key: no new action edge.
-        self.assertEqual([sample(*s) for s in ((), (0xA3,), (0xA3, 0x61), (0x61,), ())],
-                         [0, 0x200, 0x200, 0x200, 0])
+        for a, b in ((0xBC, 0x61), (0x61, 0xBC)):
+            self.assertEqual([sample(*s) for s in ((), (a,), (a, b), (b,), ())],
+                             [0, 0x200, 0x200, 0x200, 0])
+
+    def test_uart_example_from_checkout(self):
+        # Match the exact on-wire program exercised by tb_arcade.sv.
+        port = Mock()
+        image = host.read_image(Path(__file__).resolve().parents[1] / "sample.bin")
+        host.upload(port, image)
+        port.write.assert_called_once_with(
+            b"RVA1" + struct.pack("<II", 24, 0xabf2f3d8) +
+            bytes.fromhex("1305000093024006330555009382f2ffe39c02fe67800000"))
 
     def test_focus_release(self):
         down = Mock(return_value=True)

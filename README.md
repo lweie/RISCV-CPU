@@ -8,9 +8,11 @@
 
 **[软件使用说明](docs/arcade/README.md)**　[双人坦克](docs/arcade/README.md#tank-battle) · [卡牌规则](docs/arcade/README.md#slay-the-spire) · [CPU 评测解读](docs/arcade/README.md#cpu-test) · [UART 程序加载](docs/arcade/README.md#uart-loader)
 
-[下载 Basys 3 验收包 v2.2 RC1](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc1/releases/RV32-Arcade-v2.2-rc1-Basys3.zip) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc1/releases/SHA256SUMS.txt)
+[下载 Basys 3 验收包 v2.2 RC2](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc2/releases/RV32-Arcade-v2.2-rc2-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc2/releases/SHA256SUMS.txt)
 
 解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。该版本已通过仿真和布线后时序检查，实物验收待完成。
+
+> 已在用 v2.2 RC1 位流的队友只需换用新版电脑端控制程序即可。P2 的新按键由电脑端处理，FPGA 无需重新下载位流。
 
 ![复古主菜单的 VGA 仿真输出](docs/arcade/menu.png)
 
@@ -26,10 +28,10 @@ vivado -mode batch -source fpga/create_project.tcl -tclargs . arcade D:/rv_arcad
 
 | 菜单 | 操作与验收重点 |
 | --- | --- |
-| [TANK BATTLE](docs/arcade/tanks.png) | P1 用 W/S 前后移动、A/D 转向、**J** 动作。P2 用 ↑/↓ 前后移动、←/→ 转向、**右 Ctrl 或小键盘 1**（开启 Num Lock）动作。每轮随机生成地图，支持 64 个方向、每人 5 个弹位和四种道具。每轮 180 秒。先赢两局进入[整场结算](docs/arcade/results.png)，Enter 重赛，Esc 回菜单。 |
+| [TANK BATTLE](docs/arcade/tanks.png) | P1 用 W/S 前后移动、A/D 转向、**J** 动作。P2 用 ↑/↓ 前后移动、←/→ 转向、**小键盘 1**（开启 Num Lock）或**逗号键** `,` 动作。每轮随机生成地图，支持 64 个方向、每人 5 个弹位和四种道具。每轮 180 秒。先赢两局进入[整场结算](docs/arcade/results.png)，Enter 重赛，Esc 回菜单。 |
 | [SLAY THE SPIRE](docs/arcade/cards.png) | 回车开始，A/D 选牌，F 或回车确认，S 结束回合。打完前两关可选择强化，共三关。 |
 | [CPU TEST](docs/arcade/perf.png) | 先看五项计算任务的周期数、毫秒数和校验结果。按 ← / → 或 A / D 切到[流水线对照](docs/arcade/pipeline.png)，回车重测。 |
-| [UART LOADER](docs/arcade/loader.png) | 看到 READY 后在控制窗口按 F9，选择按地址 `0x5000` 链接的可信程序。随包示例 `sample.bin` 应显示 RETURN 5050。 |
+| [UART LOADER](docs/arcade/loader.png) | 看到 READY 后在控制窗口按 F9，选择按地址 `0x5000` 链接的可信程序。选择 [`software/arcade/sample.bin`](software/arcade/sample.bin) 后应显示 RETURN 5050。 |
 
 **CPU TEST** 启动后约 3.33 秒完成 200 次计算。[运行中](docs/arcade/progress.png)可以随时切页。第一屏的 `TOTAL` 只统计计时区间，本版 RTL 仿真得到 4,928,720 周期，按 25.2 MHz 折合 **195.58 ms**。第二屏对比同一个求和循环，四种配置结果都为 5050，耗时从 27.78 µs 缩短至 16.11 µs。[查看各项计算量与验收标准](docs/arcade/README.md#cpu-test)。
 

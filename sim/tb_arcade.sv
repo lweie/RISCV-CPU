@@ -5,7 +5,7 @@
 module tb_arcade #(parameter BOARD_BAUD = 0);
     localparam [15:0] ENTER = 16'h0400, ESC = 16'h0800, PAUSE = 16'h1000,
                       DOWN = 16'h0002, LEFT = 16'h0080, RIGHT = 16'h0100,
-                      BOTH = 16'h0231; // W + J + Up + (RCtrl or Num1)
+                      BOTH = 16'h0231; // W + J + Up + (Num1 or comma)
     localparam integer BIT_CYCLES = BOARD_BAUD ? 219 : 20;
     reg clk = 0, reset = 1, rx = 1;
     wire [3:0] r,g,b;

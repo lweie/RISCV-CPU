@@ -1,6 +1,6 @@
 # RV32 Arcade 软件使用说明
 
-适用于 **Basys 3 · v2.2 RC1**　[下载完整验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc1/releases/RV32-Arcade-v2.2-rc1-Basys3.zip) · [核对 SHA-256](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc1/releases/SHA256SUMS.txt) · [首次运行](#首次运行)
+适用于 **Basys 3 · v2.2 RC2**　[下载完整验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc2/releases/RV32-Arcade-v2.2-rc2-Basys3.zip) · [核对 SHA-256](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc2/releases/SHA256SUMS.txt) · [首次运行](#首次运行)
 
 电脑负责采集键盘和发送程序。FPGA 上的 RV32IM CPU 执行游戏规则、性能测试和串口加载程序，VGA 电路把状态画到显示器上。**两款游戏已经内置，开机就能玩。** 只有运行额外的程序时才需要 F9。
 
@@ -16,18 +16,18 @@
 ## 首次运行
 
 1. 解压整个验收包。用 Micro-USB **数据线**连接电脑与 Basys 3 的 J4，VGA 接显示器，键盘接电脑。给开发板上电。
-2. 在 Vivado Hardware Manager 打开目标设备，选择 **Program Device**，给 `xc7a35t` 下载 `RV32-Arcade-v2.2-rc1.bit`。显示器应出现上图的四项菜单。通过 JTAG 下载后，断电需要重新下载。
+2. 在 Vivado Hardware Manager 打开目标设备，选择 **Program Device**，给 `xc7a35t` 下载 `RV32-Arcade-v2.2-rc2.bit`。显示器应出现上图的四项菜单。通过 JTAG 下载后，断电需要重新下载。
 3. Windows 电脑安装带 Tk 的 Python 3.9 或更高版本。双击 `Play.cmd`，输入插板后新增的 COM 口，让控制窗口保持前台。使用源码时可直接启动 [arcade.cmd](../../software/arcade/host/arcade.cmd)。
 4. 按 **W / S** 或 **↑ / ↓** 选择，**Enter** 进入，**Esc** 返回。游戏内按 **空格** 暂停或继续，**R** 从头重开。板上中央按钮 **BTNC** 可复位回主菜单。
 
 | 验收包中的文件 | 作用 |
 | --- | --- |
-| `RV32-Arcade-v2.2-rc1.bit` | 配置 FPGA，包含 CPU、串口、VGA 电路和内置程序 |
+| `RV32-Arcade-v2.2-rc2.bit` | 配置 FPGA，包含 CPU、串口、VGA 电路和内置程序 |
 | `Play.cmd` | 启动 [Windows 控制程序](../../software/arcade/host/arcade_host.py)，约每秒发送 60 次按键状态，也负责 F9 上传 |
 | `sample.bin` | 给 UART LOADER 使用的 24 字节示例程序，正确返回值为 5050 |
 | `source/`、`reports/` | 对应版本的源码、仿真截图，以及资源、时序和设计规则检查报告 |
 
-> 本文图片来自 v2.2 RC1 固件与 VGA 电路的 640×480 仿真回放。下列性能数据也来自仿真，实物显示、键盘组合和板上串口仍待接板验收。
+> v2.2 RC2 更新了电脑端按键映射，沿用 v2.2 RC1 位流。已下载该位流的开发板可直接使用新版 `Play.cmd`。本文图片来自这版固件与 VGA 电路的 640×480 仿真回放。下列性能数据也来自仿真，实物显示、键盘组合和板上串口仍待接板验收。
 
 ## TANK BATTLE
 
@@ -36,9 +36,9 @@
 | 玩家 | 前进 / 后退 | 左转 / 右转 | 普通动作或使用道具 |
 | --- | --- | --- | --- |
 | P1 橙色 | W / S | A / D | **J** |
-| P2 蓝色 | ↑ / ↓ | ← / → | **右 Ctrl** 或 **小键盘 1** |
+| P2 蓝色 | ↑ / ↓ | ← / → | **小键盘 1** 或 **逗号键** `,` |
 
-小键盘 1 需开启 Num Lock。P2 两键共用一个动作，同时按下只算一次，全部松开才释放。每圈有 64 个方向，每步转动 5.625°。每轮重新生成一张连通的 [19×13 格地图](map-comparison.png)。
+小键盘 1 需开启 Num Lock。也可以按主键盘上 M 右侧的逗号键 `,`。P2 两键共用一个动作，同时按下只算一次，全部松开才释放。每圈有 64 个方向，每步转动 5.625°。每轮重新生成一张连通的 [19×13 格地图](map-comparison.png)。
 
 **怎么看弹位？** 顶部的 `4/5` 表示还可发出 4 发。每人最多同时有 5 发在场。按住动作键可连续发射，间隔 0.3 秒。普通弹碰墙反弹，命中对手或经过 2.4 秒后释放弹位。
 
@@ -146,10 +146,10 @@
 
 ## UART LOADER
 
-**把电脑上的程序传到板上运行，无需重新生成位流。** 最直观的验证方法是上传验收包里的 `sample.bin`。它也计算 1 到 100 的和。这里的 5050 来自刚上传的程序，CPU TEST 的 5050 来自常驻固件。
+**把电脑上的程序传到板上运行，无需重新生成位流。** 首次验收可以[直接下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin)（24 字节），无需编译。它也计算 1 到 100 的和。这里的 5050 来自刚上传的程序，CPU TEST 的 5050 来自常驻固件。
 
 1. 在主菜单选择 **UART LOADER**，等 VGA 出现 `READY`。
-2. 回到电脑控制窗口，按 **F9**，选择验收包根目录的 `sample.bin`。传输期间工具会暂停发送按键。
+2. 回到电脑控制窗口，按 **F9**，选择 `sample.bin`。下载源码的用户可直接选择 [`software/arcade/sample.bin`](../../software/arcade/sample.bin)，完整验收包根目录也有一份相同的文件。传输期间工具会暂停发送按键。
 3. 固件检查长度和 CRC32，把通过校验的程序交给 CPU 执行。程序返回后，VGA 应显示 **`RETURN 5050`**。电脑端只负责发送，结果以 VGA 为准。短程序可能很快完成，看不到中间的 `RECEIVING`。
 4. 在加载页再次按 **F9** 会重读上次选中的文件。要换一个文件，请重新启动电脑控制程序。按 **Esc** 返回主菜单。
 
@@ -173,5 +173,5 @@
 ## 源码与复现
 
 - [主菜单、计时和串口加载](../../software/arcade/main.c) · [双人游戏规则](../../software/arcade/tanks.c) · [卡牌与敌人行动](../../software/arcade/cards.c)
-- [求和与乘除测试](../../software/arcade/benchmark.S) · [硬件计数器](../../src/arcade/arcade_soc.v) · [示例程序](../../software/arcade/sample.S)
+- [求和与乘除测试](../../software/arcade/benchmark.S) · [硬件计数器](../../src/arcade/arcade_soc.v) · [示例汇编源码](../../software/arcade/sample.S) · [可直接上传的示例](../../software/arcade/sample.bin)
 - [固件构建、仿真和地址映射](../../software/arcade/README.md) · [电脑按键和串口协议](../../software/arcade/host/README.md) · [工作日志](../../WORKLOG.md)

@@ -1,5 +1,14 @@
 # RV32 Arcade 工作日志
 
+## 2026-12-08 · v2.2 RC2，P2 按键与串口验收示例
+
+[下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc2/releases/RV32-Arcade-v2.2-rc2-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc2/releases/SHA256SUMS.txt) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin)
+
+- P2 动作键改为小键盘 1（开启 Num Lock）或主键盘逗号键 `,`，取消右 Ctrl。两个按键共用串口位 9，单按、双按及松开其中一个时均保持 `0200`。P1 仍用 J。沿用 v2.2 RC1 的固件和位流，已运行 RC1 的用户只需更新电脑端控制程序。
+- 核对了 v2.2 RC1 的本地包和 GitHub 包，两份压缩包逐字节一致。包内清单列出的 106 个文件均通过 SHA-256 校验。原验收包根目录已有 `sample.bin`，源码分支的 `*.bin` 与 `build/` 规则导致队员从源码下载时找不到它。
+- 两个分支都在 `software/arcade/sample.bin` 提供同一份示例，其他构建产物仍由 Git 忽略。从 [sample.S](software/arcade/sample.S) 独立编译的 24 字节与示例一致，CRC32 为 `ABF2F3D8`。在 UART LOADER 页面按 F9 选择该文件，预期返回 `RETURN 5050`。
+- 电脑端 9 项离线测试通过，覆盖两键交叠和反向松开、旧按键无效、失焦释放、真实示例文件的上传报文。板级串口分频下整机仿真共 8,869,869 拍，覆盖两位玩家分别获胜、重赛、200 个计时样本和串口程序返回结果。未接实体开发板。
+
 ## 2026-12-08 · v2.2 RC1，双页 CPU TEST 与坦克整场结算
 
 基于 `4a79cf3` 更新。[下载 Basys 3 验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc1/releases/RV32-Arcade-v2.2-rc1-Basys3.zip) · [压缩包 SHA-256](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc1/releases/SHA256SUMS.txt) · [软件使用说明](docs/arcade/README.md)

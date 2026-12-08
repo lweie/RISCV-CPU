@@ -15,7 +15,7 @@ MAX_IMAGE = 8192
 # One group per wire bit. Aliases share the same held state and rising edge.
 KEYS = (
     (ord("W"),), (ord("S"),), (ord("A"),), (ord("D"),), (ord("J"),),
-    (0x26,), (0x28,), (0x25,), (0x27,), (0xA3, 0x61),  # Right Ctrl / VK_NUMPAD1
+    (0x26,), (0x28,), (0x25,), (0x27,), (0x61, 0xBC),  # VK_NUMPAD1 / VK_OEM_COMMA
     (0x0D, ord("F")), (0x1B,), (0x20,), (ord("R"),),  # Enter / F confirm
 )
 F9 = 0x78
@@ -88,7 +88,7 @@ def controller(port, name, image):
         return label
 
     line("RISC-V  /  ARCADE", "#58E2CF", ("Consolas", 22, "bold"))
-    line("P1    W A S D  +  J       P2    方向键  +  右 Ctrl 或小键盘 1")
+    line("P1    W A S D  +  J       P2    方向键  +  小键盘 1 或逗号键 (,)")
     line("小键盘 1 需开启 Num Lock。", "#58E2CF")
     line("Enter / F 确认    Esc 返回    空格 暂停    R 重开    Ctrl+C 退出")
     line("先在 VGA 进入 UART LOADER，再按 F9 发送程序。", "#FFD37F")

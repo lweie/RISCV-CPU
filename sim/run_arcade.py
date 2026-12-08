@@ -31,8 +31,8 @@ def main():
     args = ap.parse_args()
     run([sys.executable, "-B", FW / "host/test_host.py", "-v"], ROOT)
     sample = FW / "build/sample.bin"
-    if sample.exists() and sample.read_bytes().hex() != "1305000093024006330555009382f2ffe39c02fe67800000":
-        raise SystemExit("sample.bin differs from the UART test vector")
+    if sample.exists() and sample.read_bytes() != (FW / "sample.bin").read_bytes():
+        raise SystemExit("Rebuilt sample.bin differs from the checked-in UART example")
     with TemporaryDirectory(prefix="rv-arcade-") as tmp:
         wd = Path(tmp)
         if args.cc:

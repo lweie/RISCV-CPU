@@ -17,7 +17,7 @@
 
 ![双人坦克](../../docs/arcade/tanks.png)
 
-P1 是橙色，W/S 前进和后退，A/D 转向，**J** 为动作键。P2 是蓝色，↑/↓ 前进和后退，←/→ 转向，**右 Ctrl 或小键盘 1** 为动作键。使用小键盘 1 时请打开 Num Lock。两个动作键同时按住时，松开其中一个仍视为按住。两人共用一台电脑和一个 VGA 画面。
+P1 是橙色，W/S 前进和后退，A/D 转向，**J** 为动作键。P2 是蓝色，↑/↓ 前进和后退，←/→ 转向，**小键盘 1** 或**逗号键** `,` 为动作键。使用小键盘 1 时请打开 Num Lock。两个动作键同时按住时，松开其中一个仍视为按住。两人共用一台电脑和一个 VGA 画面。
 
 - **转向和弹位**　每圈 64 个方向，每步 5.625°。按住动作键连续发射，间隔 0.3 秒。每人最多同时有 5 发在场，顶部的 `4/5` 表示还有 4 个空位。圆点碰墙反弹，命中对手或经过 2.4 秒释放弹位。
 - **随机地图**　每轮在 19×13 格里用非递归随机深度优先搜索打通所有格子。每次选路有 1/4 的概率优先尝试直行，然后随机移去约 3/8 的剩余内墙，保留外框和双方起步空间。开局帧号参与随机种子生成。[三组地图对照图](../../docs/arcade/map-comparison.png)每行使用同一个种子，左边是打通后的树形通道，右边是增加回路后的地图。橙蓝方块表示出生点。
@@ -85,7 +85,7 @@ P1 是橙色，W/S 前进和后退，A/D 转向，**J** 为动作键。P2 是蓝
 
 ### UART LOADER
 
-UART LOADER 只在选中该页时识别程序包。在 VGA 显示 READY 后，按电脑端 F9 选择 `build/sample.bin` 或验收包中的 `sample.bin`。示例在板上重新求和，VGA 应显示 RETURN 5050。错误长度或 CRC 校验失败时不会调用该包。连续 90 多帧没有后续字节会触发超时。详见[主机协议](host/README.md)。
+UART LOADER 只在选中该页时识别程序包。在 VGA 显示 READY 后，按电脑端 F9 选择本目录下已编译的 [sample.bin](sample.bin) 或验收包根目录的同名文件。两份文件内容相同，均可直接使用。示例在板上重新求和，VGA 应显示 RETURN 5050。错误长度或 CRC 校验失败时不会调用该包。连续 90 多帧没有后续字节会触发超时。详见[主机协议](host/README.md)。
 
 自定义程序必须是按 `0x5000` 链接的 4 至 8192 字节裸机 RV32IM 原始二进制。首条指令对应无参数函数，遵循 ILP32 调用约定，保留被调用者寄存器和原栈指针，在 a0 中返回无符号整数。没有独立启动环境、操作系统、内存隔离或签名认证，只应上传可信代码。程序阻塞时可用 BTNC 恢复菜单。UART 仅接收，发送成功与否以 VGA 结果为准。
 
@@ -106,7 +106,7 @@ make -C software/arcade LD=ld.lld-14 OBJCOPY=llvm-objcopy-14
 python3 -B sim/run_arcade.py --cc gcc --board-baud --effects --screens build/screens
 ~~~
 
-构建会生成 `arcade.hex`、`build/arcade.elf`、`build/arcade.map`、`build/arcade.bin` 和 `build/sample.bin`。更换内置游戏后需要重新生成位流。额外上传的程序使用独立运行区，无需重新综合。
+构建会生成 `arcade.hex`、`build/arcade.elf`、`build/arcade.map`、`build/arcade.bin` 和 `build/sample.bin`。[sample.S](sample.S) 重新编译后的输出位于 `build/sample.bin`，回归时会核对它与仓库中的 `sample.bin` 是否一致。更换内置游戏后需要重新生成位流。额外上传的程序使用独立运行区，无需重新综合。
 
 仿真需要 Python 3、Icarus Verilog 和 vvp。默认每个 UART 位 20 拍，`--board-baud` 使用板级分频 219 拍。集成测试将扫描位置推进到下一次垂直消隐以缩短等待，按键和程序包经过串口引脚、接收器、FIFO 和 CPU。短 HEX 的未载入区域由 RTL 预先清零。CPU TEST 的 200 个样本均由 RTL 处理器执行，仿真耗时会比板上按 60 Hz 推进的 200 帧长得多。
 
