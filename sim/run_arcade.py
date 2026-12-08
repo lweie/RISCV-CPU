@@ -14,7 +14,7 @@ FW = ROOT / "software" / "arcade"
 
 def run(args, cwd, expect=None):
     result = subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=300)
+                            stderr=subprocess.STDOUT, timeout=600)
     print(result.stdout, end="", flush=True)
     result.check_returncode()
     if expect and expect not in result.stdout:

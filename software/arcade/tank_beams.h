@@ -5,9 +5,11 @@
 
 // Screen-space polylines. Directions are unit vectors scaled by 256.
 // Include after the map's blocked(x, y, r) predicate in tanks.c.
+// The initial segment precedes the first reflection.
+enum { RAY_MIN=5, RAY_MAX=7, BEAM_SPANS=RAY_MAX+1, BEAM_WORDS=3*BEAM_SPANS };
 typedef struct { int16_t x0,y0,x1,y1,dx,dy; } BeamSpan;
 typedef struct {
-    BeamSpan span[4];
+    BeamSpan span[BEAM_SPANS];
     uint8_t count, wide;
 } Beam;
 
@@ -39,13 +41,13 @@ static int beam_next(int p, int d)
     return d>0 ? 8192 : (p&31)==18 ? 256 : 7936;
 }
 
-static void beam_make(Beam *b, int x, int y, int dx, int dy, int wide)
+static void beam_make(Beam *b, int x, int y, int dx, int dy, int wide, unsigned reflections)
 {
     int ax=beam_mag(dx), ay=beam_mag(dy);
     b->count=0;
     b->wide=!!wide;
     if (!ax && !ay) return;
-    for (int n=0; n<4; ++n) {
+    for (unsigned n=0; n<=reflections && n<BEAM_SPANS; ++n) {
         BeamSpan *s=&b->span[n];
         s->x0=x; s->y0=y; s->dx=dx; s->dy=dy;
         if (wide) {
@@ -111,6 +113,6 @@ static void beam_draw(const Beam *b, volatile uint32_t *v)
         *v++=(s->y1<<10) | s->x1;
         *v++=((s->dy&1023)<<10) | (s->dx&1023);
     }
-    for (; i<4; ++i) { *v++=0; *v++=0; *v++=0; }
+    for (; i<BEAM_SPANS; ++i) { *v++=0; *v++=0; *v++=0; }
 }
 #endif

@@ -18,8 +18,8 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
     integer cycles = 0, polls = 0, displays = 0, launches = 0;
     reg [3:0] perf_seen = 0;
     wire [31:0] screen = dut.video.view;
-    wire [2815:0] objects = dut.video.objects;
-    reg [2815:0] frozen;
+    wire [3583:0] objects = dut.video.objects;
+    reg [3583:0] frozen;
 
     always @(posedge clk) if (!reset) begin
         cycles <= cycles + 1;
@@ -86,7 +86,7 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
     task automatic frame;
         integer mark,start;
         reg [31:0] previous_view;
-        reg [2815:0] previous_objects;
+        reg [3583:0] previous_objects;
         reg [11:0] previous_hud;
         begin
             mark = displays;
@@ -137,7 +137,7 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
             f = $fopen({name,".txt"},"w");
             if (!f) $fatal(1,"Cannot open %s.txt",name);
             $fdisplay(f,"%08h", screen);
-            $fdisplay(f,"%0704h", objects);
+            $fdisplay(f,"%0896h", objects);
             for (i=0; i<1200; i=i+1) begin
                 if (^dut.video.text_ram[i] === 1'bx)
                     $fatal(1,"Uninitialized text cell %0d in %s",i,name);
@@ -222,10 +222,22 @@ module tb_arcade #(parameter BOARD_BAUD = 0);
             packet(16'h8); repeat (5) frame(); packet(0);
             if (objects[24:19]!==5) $fatal(1,"Unexpected heading before ray");
             press(16'h10,1);
-            if (!objects[2048+31] || !objects[2048+3*96+31]) $fatal(1,"Missing ray");
+            // 5..7 reflections need 6..8 contiguous spans, all on P1's lane.
+            begin : check_ray
+                integer k, used;
+                used=0;
+                for (k=0;k<8;k=k+1) begin
+                    if (objects[2048+k*96+31]) begin
+                        if (k!=used || objects[2048+k*96+30]) $fatal(1,"Bad RAY span");
+                        used=used+1;
+                    end else if (objects[2048+k*96+:96]!==0) $fatal(1,"Stale RAY span");
+                end
+                if (used<6 || used>8 || objects[2816+:768]!==0) $fatal(1,"Invalid RAY length or lane");
+                $display("RAY reflections=%0d",used-1);
+            end
             snapshot("ray");
             frame();
-            if (objects[2048+:384]!==0) $fatal(1,"Ray lasted longer than one frame");
+            if (objects[2048+:1536]!==0) $fatal(1,"Ray lasted longer than one frame");
             packet(16'h4); repeat (5) frame(); packet(0);
             if (objects[24:19]!==0) $fatal(1,"Unexpected heading after ray");
             give_item(2);

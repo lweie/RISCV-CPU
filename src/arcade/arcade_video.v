@@ -9,11 +9,11 @@ module arcade_video (
 );
     reg [9:0] h,v,x,y;
     reg [31:0] view;
-    // A complete arena consists of 64 scene words and two 12-word strips
+    // A complete arena consists of 64 scene words and two 24-word strips
     // of line segments. Publish the previous tick at the start of blanking,
     // so even a slow map rebuild cannot tear a wall or skip a one-tick flash.
-    reg [2815:0] objects;
-    reg [2815:0] front;
+    reg [3583:0] objects;
+    reg [3583:0] front;
     reg [31:0] front_view;
     reg ready;
     // 0 menu, 1 tanks, 2 cards, 3 benchmark, 4 loader, 7 blank.
@@ -40,7 +40,7 @@ module arcade_video (
             end else h <= h + 1'b1;
             if (ctrl_write) begin
                 if (addr[11:0] == 0) begin view <= wdata; ready <= 1; end
-                for (word_id=0; word_id<88; word_id=word_id+1)
+                for (word_id=0; word_id<112; word_id=word_id+1)
                     if (addr[11:0] == 64+4*word_id) begin
                         objects[word_id*32 +: 32] <= wdata;
                         ready <= 0;
@@ -101,7 +101,7 @@ module arcade_video (
     end
     wire [11:0] tanks, cards, beams;
     tank_renderer arena(.x(x), .y(y), .data(front[2047:0]), .rgb(tanks));
-    tank_beams rays(.x(x), .y(y), .data(front[2815:2048]), .rgb(beams));
+    tank_beams rays(.x(x), .y(y), .data(front[3583:2048]), .rgb(beams));
     card_renderer spire(.x(x), .y(y), .data(front[511:0]), .rgb(cards));
 
     // Synthwave skyline, steps and sea. The CRT title uses double-size cells.

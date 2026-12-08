@@ -30,7 +30,7 @@ def read_snapshot(path, mode):
         if not re.fullmatch(r"[0-9a-fA-FxX]+", word):
             raise ValueError(f"{path}: invalid hex word {i}")
         n = int(word.lower().replace("x", "0"), 16)
-        bits = 32 if i == 0 else 2816 if i == 1 else 12
+        bits = 32 if i == 0 else 112 * 32 if i == 1 else 12
         if n.bit_length() > bits:
             raise ValueError(f"{path}: word {i} does not fit in {bits} bits")
         if i == 0 and n & 7 != mode:

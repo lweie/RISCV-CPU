@@ -6,7 +6,7 @@ module tb_arcade_screen;
     wire [11:0] rgb;
     wire hs, vs;
     wire [31:0] frame_no;
-    reg [2815:0] snapshot [0:1201];
+    reg [3583:0] snapshot [0:1201];
     integer i, xx, yy, fd;
     reg [11:0] first_pixel;
     integer varied;

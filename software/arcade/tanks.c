@@ -179,7 +179,10 @@ static void action(unsigned i,unsigned held,unsigned edge,unsigned *hits) {
             if (p->item==MINE) place_trap(p);
             else {
                 Point q=pixels(p->pos), v=heading(p->dir);
-                beam_make(&beams[i],q.x,q.y,v.x,v.y,p->item==LASER);
+                // Draw once per RAY activation. Rendering and hits reuse this path.
+                unsigned reflections=p->item==RICOCHET
+                    ? RAY_MIN + maze_random(&random_state) % (RAY_MAX-RAY_MIN+1) : 0;
+                beam_make(&beams[i],q.x,q.y,v.x,v.y,p->item==LASER,reflections);
                 p->tagged=0;
                 if (p->item==LASER) p->charge=CHARGE;
                 else p->beam_ticks=1;
@@ -259,7 +262,7 @@ void tanks_draw(volatile uint32_t *v) {
         unsigned stage=elapsed>=CG ? 15 : elapsed/3;
         v[i]=xy(pixels(p->pos)) | (p->dir<<19) | (p->shield<<25) | (dead<<26) |
              ((unsigned)!!p->charge<<27) | (stage<<28);
-        beam_draw(p->beam_ticks ? &beams[i] : (const Beam *)0,v+64+12*i);
+        beam_draw(p->beam_ticks ? &beams[i] : (const Beam *)0,v+64+BEAM_WORDS*i);
     }
     for (unsigned i=0;i<2*SLOTS;++i)
         v[2+i]=dots[i].life ? xy(pixels(dots[i].pos)) | (1u<<19) : 0;

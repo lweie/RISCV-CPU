@@ -1,15 +1,15 @@
-// Pixel overlay for two players. Each polyline has up to four 3-word spans.
+// Pixel overlay: spans 0..7 belong to P1, spans 8..15 belong to P2.
 // Word 0 = {valid, wide, 10'b0, y0, x0}, word 1 = {12'b0, y1, x1},
 // word 2 = {12'b0, sin, cos}. All fields are 10 bits, sin/cos signed Q8.
 // The CPU clips endpoints and publishes cleared slots for unused spans.
 module tank_beams(
     input wire [9:0] x, y,
-    input wire [767:0] data,
+    input wire [1535:0] data,
     output reg [11:0] rgb
 );
-    wire [7:0] rim, glow, core;
+    wire [15:0] rim, glow, core;
     genvar k;
-    generate for (k=0; k<8; k=k+1) begin : stroke
+    generate for (k=0; k<16; k=k+1) begin : stroke
         wire [95:0] span = data[96*k +: 96];
         wire [9:0] x0=span[9:0], y0=span[19:10];
         wire [9:0] x1=span[41:32], y1=span[51:42];
@@ -35,12 +35,12 @@ module tank_beams(
     always @* begin
         rgb=0;
         if (x>=16 && x<=624 && y>=48 && y<=464) begin
-            if (|rim[3:0]) rgb=12'hb15;
-            if (|rim[7:4]) rgb=12'h326;
-            if (|glow[3:0]) rgb=12'hf65;
-            if (|glow[7:4]) rgb=12'h38f;
-            if (|core[3:0]) rgb=12'hff9;
-            if (|core[7:4]) rgb=12'h6ff;
+            if (|rim[7:0]) rgb=12'hb15;
+            if (|rim[15:8]) rgb=12'h326;
+            if (|glow[7:0]) rgb=12'hf65;
+            if (|glow[15:8]) rgb=12'h38f;
+            if (|core[7:0]) rgb=12'hff9;
+            if (|core[15:8]) rgb=12'h6ff;
         end
     end
 endmodule

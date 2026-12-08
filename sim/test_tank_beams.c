@@ -21,13 +21,13 @@ static int offset(int d, int n)
 }
 
 // Compare the sparse grid traversal to an independent 1-pixel reference.
-static void compare(int x, int y, int dx, int dy)
+static void compare(int x, int y, int dx, int dy, unsigned reflections)
 {
     Beam b;
     calls=0;
-    beam_make(&b,x,y,dx,dy,0);
-    assert(b.count==4 && calls<=4*(64+2));
-    for (int i=0;i<4;i++) {
+    beam_make(&b,x,y,dx,dy,0,reflections);
+    assert(b.count==reflections+1 && calls<=b.count*(64u+2));
+    for (unsigned i=0;i<=reflections;i++) {
         const BeamSpan *s=&b.span[i];
         assert(s->x0==x && s->y0==y && s->dx==dx && s->dy==dy);
         int t;
@@ -48,28 +48,49 @@ static void compare(int x, int y, int dx, int dy)
 int main(void)
 {
     Beam b;
-    uint32_t regs[12];
+    uint32_t regs[BEAM_WORDS+1];
+    assert(RAY_MIN==5 && RAY_MAX==7 && BEAM_SPANS==8 && BEAM_WORDS==24);
+    regs[BEAM_WORDS]=0xabcdef01;
     walls=1;
-    beam_make(&b,64,96,256,0,0);
-    assert(b.count==4 && b.span[0].x1==141 && b.span[1].x1==19);
-    assert(beam_hits(&b,80,107) && !beam_hits(&b,80,108));
-    assert(!beam_hits(&b,200,96));
-    beam_draw(&b,regs);
-    assert((regs[0]>>30)==2 && (regs[9]>>30)==2 && regs[5]==768);
-    beam_make(&b,64,96,256,0,1);
+    for (unsigned n=RAY_MIN; n<=RAY_MAX; ++n) {
+        for (unsigned i=0; i<BEAM_WORDS; ++i) regs[i]=0xffffffff;
+        beam_make(&b,64,96,256,0,0,n);
+        assert(b.count==n+1 && b.span[0].x1==141 && b.span[1].x1==19);
+        assert(beam_hits(&b,80,107) && !beam_hits(&b,80,108));
+        assert(!beam_hits(&b,200,96));
+        beam_draw(&b,regs);
+        for (unsigned i=0; i<=n; ++i) {
+            unsigned x0=i ? ((i&1) ? 141 : 19) : 64;
+            unsigned x1=(i&1) ? 19 : 141;
+            assert(regs[3*i]==(0x80000000u | (96u<<10) | x0));
+            assert(regs[3*i+1]==((96u<<10) | x1));
+            assert(regs[3*i+2]==((i&1) ? 768u : 256u));
+        }
+        for (unsigned i=3*b.count; i<BEAM_WORDS; ++i) assert(!regs[i]);
+        assert(regs[BEAM_WORDS]==0xabcdef01);
+    }
+    // The eighth span is live. Replacing it with one wide stripe must
+    // clear everything after the first three words, including the last word.
+    assert((regs[21]>>30)==2 && regs[23]==768);
+    beam_make(&b,64,96,256,0,1,0);
     assert(b.count==1 && b.span[0].x1==624 && b.span[0].y1==96);
     assert(beam_hits(&b,200,112) && !beam_hits(&b,200,113));
     assert(!beam_hits(&b,40,96));
     beam_draw(&b,regs);
     assert((regs[0]>>30)==3 && regs[2]==256);
-    for (int i=3; i<12; ++i) assert(!regs[i]);
+    for (int i=3; i<BEAM_WORDS; ++i) assert(!regs[i]);
+    beam_make(&b,64,96,256,0,0,RAY_MAX);
+    beam_draw(&b,regs);
     beam_draw(0,regs);
-    for (int i=0; i<12; ++i) assert(!regs[i]);
-    beam_make(&b,64,96,0,0,0);
+    for (int i=0; i<BEAM_WORDS; ++i) assert(!regs[i]);
+    assert(regs[BEAM_WORDS]==0xabcdef01);
+    beam_make(&b,64,96,0,0,0,RAY_MAX);
     assert(!b.count && !beam_hits(&b,64,96));
     // Negative-direction endpoint: residue 18 is clear, 17 is covered.
-    compare(144,210,0,-256);
-    compare(274,176,-256,0);
+    for (unsigned n=RAY_MIN; n<=RAY_MAX; ++n) {
+        compare(144,210,0,-256,n);
+        compare(274,176,-256,0,n);
+    }
     static const int quarter[17]={0,25,50,74,98,121,142,162,181,198,213,226,237,245,251,255,256};
     unsigned count=0;
     for (unsigned mode=0; mode<=1; ++mode) {
@@ -79,8 +100,12 @@ int main(void)
             for (int i=0; i<64; ++i) {
                 int dx=quarter[16-(i&15)],dy=quarter[i&15];
                 for (int j=0; j<i/16; ++j) { int tmp=dx; dx=-dy; dy=tmp; }
-                compare(x,y,dx,dy);
-                beam_make(&b,x,y,dx,dy,1);
+                for (unsigned n=RAY_MIN; n<=RAY_MAX; ++n) {
+                    compare(x,y,dx,dy,n);
+                    ++count;
+                }
+                beam_make(&b,x,y,dx,dy,1,0);
+                assert(b.count==1);
                 int x1=b.span[0].x1, y1=b.span[0].y1;
                 assert(x1>=16 && x1<=624 && y1>=48 && y1<=464);
                 assert(x1==16 || x1==624 || y1==48 || y1==464);
@@ -88,5 +113,5 @@ int main(void)
             }
         }
     }
-    printf("PASS_TANK_BEAMS: %u pixel paths, all headings and grid cells\n",count);
+    printf("PASS_TANK_BEAMS: %u pixel paths, 5/6/7 reflections and wide, all headings and grid cells\n",count);
 }

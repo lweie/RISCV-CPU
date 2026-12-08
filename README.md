@@ -6,6 +6,10 @@
 
 ## RV32 Arcade 街机版
 
+[下载 Basys 3 验收包 v2.1 RC1](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.1-rc1/releases/RV32-Arcade-v2.1-rc1-Basys3.zip) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.1-rc1/releases/SHA256SUMS.txt)
+
+解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。该版本已通过仿真和布线后时序检查，实物验收待完成。
+
 ![复古主菜单的 VGA 仿真输出](docs/arcade/menu.png)
 
 在仓库根目录用 Vivado 2023.2 执行下列命令。工程输出目录应当是一个新的短路径。已提供 [RV32IM 固件](software/arcade/arcade.hex)，可直接构建位流。
@@ -25,7 +29,7 @@ vivado -mode batch -source fpga/create_project.tcl -tclargs . arcade D:/rv_arcad
 | [CPU TEST](docs/arcade/perf.png) | 自动运行四组求和与 RV32M 乘除检查。四组应均为 5050，乘除应显示 PASS。回车复跑。 |
 | [UART LOADER](docs/arcade/loader.png) | 看到 READY 后在控制窗口按 F9，选择按地址 `0x5000` 链接的可信程序。随包示例 `sample.bin` 应显示 RETURN 5050。 |
 
-坦克大战中，按住动作键可连续发射。捡到主动道具后松开再按即可使用。出局时，坦克原地浮现[灰色椭圆十字印记](docs/arcade/stamp.png)，约 1.75 秒后自动换图。可查看[道具与回合规则](software/arcade/README.md#双人坦克大战)和[随机地图对照图](docs/arcade/map-comparison.png)。
+坦克大战中，按住动作键可连续发射。捡到主动道具后松开再按即可使用。[RAY](docs/arcade/ray.png) 每次使用等概率随机反弹 5、6 或 7 次，立即生效，只显示一帧。出局时，坦克原地浮现[灰色椭圆十字印记](docs/arcade/stamp.png)，约 1.75 秒后自动换图。可查看[道具与回合规则](software/arcade/README.md#双人坦克大战)和[随机地图对照图](docs/arcade/map-comparison.png)。
 
 两款游戏都由 RV32IM 执行 C 代码，硬件负责 VGA 扫描和绘图。菜单和游戏画面由固件状态经 RTL 回放生成。查看[固件、地址映射及验收步骤](software/arcade/README.md)、[电脑端说明](software/arcade/host/README.md)和[工作日志](WORKLOG.md)。
 

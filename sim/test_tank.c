@@ -4,7 +4,7 @@
 #include <string.h>
 #include "../software/arcade/tanks.c"
 
-static uint32_t video[88];
+static uint32_t video[64+2*BEAM_WORDS];
 static void tick(unsigned k) { tanks_step(k,k); }
 static void wait_ticks(unsigned n) { while (n--) tick(0); }
 static void arena(void) {
@@ -114,15 +114,49 @@ static void test_items(void) {
     grant(RICOCHET);
     players[1].pos.y=320*256;
     tick(K_FIRE); tanks_draw(video);
-    assert(!players[0].charge && beams[0].count==4 && (video[73]>>31)==1);
+    assert(!players[0].charge && beams[0].count>=6 && beams[0].count<=8);
+    assert(video[64+3*(beams[0].count-1)]>>31);
     tick(0); tanks_draw(video);
-    for (int i=64;i<88;++i) assert(!video[i]);
+    for (int i=64;i<64+2*BEAM_WORDS;++i) assert(!video[i]);
     // A timed respawn must be in bounds and out of reach of both players.
     arena();
     grant(SHIELD); wait_ticks(900);
     assert(!drops[0].delay);
     assert(!inside(drops[0].pos,pixels(players[0].pos),56));
     assert(!inside(drops[0].pos,pixels(players[1].pos),56));
+}
+static void test_random_rays(void) {
+    unsigned hist[2][3]={{0}}, pairs=0;
+    arena();
+    // The two paths are parallel, so this runs through many uses in one round.
+    players[1].pos.y=320*256;
+    for (unsigned i=0;i<DROPS;++i) drops[i].delay=1500;
+    for (int n=0;n<600;++n) {
+        players[0].item=players[1].item=RICOCHET;
+        uint32_t rng=random_state;
+        unsigned p1=maze_random(&rng)%3, p2=maze_random(&rng)%3;
+        tick(K_FIRE|K_FIRE2);
+        assert(random_state==rng && beams[0].count==6+p1 && beams[1].count==6+p2);
+        pairs|=1u<<(3*p1+p2);
+        tanks_draw(video);
+        for (unsigned i=0;i<2;++i) {
+            assert(players[i].beam_ticks==1 && !players[i].item && !beams[i].wide);
+            ++hist[i][beams[i].count-6];
+            for (int j=0;j<BEAM_SPANS;++j) {
+                uint32_t *s=video+64+i*BEAM_WORDS+j*3;
+                if (j<beams[i].count) {
+                    assert(s[0]>>30==2 && ((s[0]>>10)&1023)==256+64*i);
+                } else assert(!(s[0]|s[1]|s[2]));
+            }
+        }
+        assert(random_state==rng); // Drawing must not sample again.
+        tick(0); tanks_draw(video);
+        assert(!result && !players[0].beam_ticks && !players[1].beam_ticks);
+        for (int i=64;i<64+2*BEAM_WORDS;++i) assert(!video[i]);
+    }
+    assert(pairs==0x1ff); // all nine independent combinations
+    printf("RAY 5/6/7 P1=%u/%u/%u P2=%u/%u/%u\n",
+           hist[0][0],hist[0][1],hist[0][2],hist[1][0],hist[1][1],hist[1][2]);
 }
 static void test_round(void) {
     arena();
@@ -164,7 +198,7 @@ static void stress(void) {
     }
 }
 int main(void) {
-    test_motion(); test_items(); test_round(); stress();
+    test_motion(); test_items(); test_random_rays(); test_round(); stress();
     puts("PASS_TANK: 64 directions, 10 dots, pickups, time windows, defeat and 60k random frames");
     return 0;
 }
