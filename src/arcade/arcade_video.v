@@ -106,8 +106,11 @@ module arcade_video (
         endcase
     end
     wire [11:0] tanks, cards, beams;
-    tank_renderer arena(.x(x), .y(y), .data(front[2047:0]), .rgb(tanks));
-    tank_beams rays(.x(x), .y(y), .data(front[3583:2048]), .rgb(beams));
+    wire avatar_pixel, laser_pixel;
+    tank_renderer arena(.x(x), .y(y), .data(front[2047:0]), .rgb(tanks), .avatar_pixel(avatar_pixel));
+    tank_beams rays(.x(x), .y(y), .data(front[3583:2048]), .rgb(beams), .laser_pixel(laser_pixel));
+    // Keep both players visible under the wide LASER, including shield and out animations.
+    wire show_beam = beams != 0 && !(laser_pixel && avatar_pixel);
     card_renderer spire(.x(x), .y(y), .data(front[511:0]), .rgb(cards));
 
     // Synthwave skyline, steps and sea. The CRT title uses double-size cells.
@@ -224,7 +227,7 @@ module arcade_video (
                 if (bar_pixel) color = glyph[7:0]=="#" ? pen : bar_track;
             end else if (ink) color = wide && y[4] ? 12'h6ef : pen;
         end else begin
-            color = mode == 1 ? (beams != 0 ? beams : tanks) : cards;
+            color = mode == 1 ? (show_beam ? beams : tanks) : cards;
             if (mode == 1 && y < 32)
                 color = y>=8 && y<24 && ink ? pen : 12'h123;
             if (banner && y >= 208 && y < 272 && center < 226)

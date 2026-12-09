@@ -7,7 +7,8 @@
 module tank_renderer(
     input wire [9:0] x, y,
     input wire [2047:0] data,
-    output reg [11:0] rgb
+    output reg [11:0] rgb,
+    output wire avatar_pixel
 );
     localparam [11:0] PAPER = 12'heed, INK = 12'h334;
     // Origin offset by two pixels for a 4-pixel stroke on the CPU's grid.
@@ -353,6 +354,7 @@ module tank_renderer(
 
     wire [11:0] p1 = avatar(x,y,data[31:0],1'b0,wall);
     wire [11:0] p2 = avatar(x,y,data[63:32],1'b1,wall);
+    assign avatar_pixel = (p1!=0) || (p2!=0);
     wire [9:0] dots;
     wire [11:0] badges[0:3];
     wire [11:0] marks[0:3];

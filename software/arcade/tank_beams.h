@@ -7,6 +7,8 @@
 // Include after the map's blocked(x, y, r) predicate in tanks.c.
 // The initial segment precedes the first reflection.
 enum { RAY_MIN=5, RAY_MAX=7, BEAM_SPANS=RAY_MAX+1, BEAM_WORDS=3*BEAM_SPANS };
+// Pixel radii match the outer strokes in src/arcade/tank_beams.v.
+enum { AVATAR_RADIUS=10, LASER_HALF_WIDTH=16, RAY_HALF_WIDTH=1 };
 typedef struct { int16_t x0,y0,x1,y1,dx,dy; } BeamSpan;
 typedef struct {
     BeamSpan span[BEAM_SPANS];
@@ -85,10 +87,10 @@ static void beam_make(Beam *b, int x, int y, int dx, int dy, int wide, unsigned 
     }
 }
 
-// Against a circular avatar of radius 10, including the end caps.
+// Expand each stroke by the avatar radius, including the end caps.
 static int beam_hits_from(const Beam *b, unsigned first, int x, int y)
 {
-    int radius=b->wide ? 16 : 11;
+    int radius=AVATAR_RADIUS + (b->wide ? LASER_HALF_WIDTH : RAY_HALF_WIDTH);
     for (unsigned n=first; n<b->count; ++n) {
         const BeamSpan *s=&b->span[n];
         int u=x-s->x0, v=y-s->y0;

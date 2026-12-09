@@ -171,6 +171,7 @@ static void test_items(void) {
     arena();
     grant(LASER);
     map[6].left |= 1u<<10;
+    players[1].pos.y+=26*256;
     players[1].shield=1;
     tick(K_FIRE);
     assert(players[0].charge==CHARGE);
@@ -182,6 +183,20 @@ static void test_items(void) {
     assert(players[0].beam_ticks==1 && !result); // shield only spent once
     tick(0); tanks_draw(video);
     assert(!video[64] && !players[0].beam_ticks);
+    // Both directions: stay 27 px away until the last active frame, then
+    // enter the new 26 px hit boundary from opposite sides of the stripe.
+    for (unsigned i=0;i<2;++i) {
+        arena();
+        int side=i ? -1 : 1;
+        players[1-i].pos.y+=side*27*256;
+        players[i].item=LASER;
+        tick(i ? K_FIRE2 : K_FIRE);
+        wait_ticks(CHARGE+WIDE_TIME-2);
+        assert(!result && players[i].beam_ticks==2);
+        players[1-i].pos.y-=side*256;
+        tick(0);
+        assert(result==i+1 && eliminated==(2u>>i) && players[i].wins==1);
+    }
     arena();
     grant(RICOCHET);
     // This oblique path advances to the right on every span. The initial

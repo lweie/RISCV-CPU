@@ -74,8 +74,11 @@ int main(void)
     assert((regs[21]>>30)==2 && regs[23]==768);
     beam_make(&b,64,96,256,0,1,0);
     assert(b.count==1 && b.span[0].x1==624 && b.span[0].y1==96);
-    assert(beam_hits(&b,200,112) && !beam_hits(&b,200,113));
-    assert(!beam_hits(&b,40,96));
+    // 33 pixels across: 16 on either side plus the tank's 10-pixel radius.
+    assert(beam_hits(&b,200,96+26) && !beam_hits(&b,200,96+27));
+    assert(beam_hits(&b,200,96-26) && !beam_hits(&b,200,96-27));
+    // The round start cap includes the 24-10-26 triangle.
+    assert(beam_hits(&b,40,106) && !beam_hits(&b,40,107));
     beam_draw(&b,regs);
     assert((regs[0]>>30)==3 && regs[2]==256);
     for (int i=3; i<BEAM_WORDS; ++i) assert(!regs[i]);
