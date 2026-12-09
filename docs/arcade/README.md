@@ -1,6 +1,6 @@
 # RV32 Arcade 软件使用说明
 
-适用于 **Basys 3 · v2.2 RC4**　[下载完整验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc4/releases/RV32-Arcade-v2.2-rc4-Basys3.zip) · [核对 SHA-256](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc4/releases/SHA256SUMS.txt) · [首次运行](#首次运行)
+适用于 **Basys 3 · v2.2 RC5**　[下载完整验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc5/releases/RV32-Arcade-v2.2-rc5-Basys3.zip) · [核对 SHA-256](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc5/releases/SHA256SUMS.txt) · [首次运行](#首次运行)
 
 电脑负责采集键盘和发送程序。FPGA 上的 RV32IM CPU 执行游戏规则、性能测试和串口加载程序，VGA 电路把状态画到显示器上。**两款游戏已经内置，开机就能玩。** 只有运行额外的程序时才需要 F9。
 
@@ -16,18 +16,18 @@
 ## 首次运行
 
 1. 解压整个验收包。用 Micro-USB **数据线**连接电脑与 Basys 3 的 J4，VGA 接显示器，键盘接电脑。给开发板上电。
-2. 在 Vivado Hardware Manager 打开目标设备，选择 **Program Device**，给 `xc7a35t` 下载 `RV32-Arcade-v2.2-rc4.bit`。显示器应出现上图的四项菜单。通过 JTAG 下载后，断电需要重新下载。
+2. 在 Vivado Hardware Manager 打开目标设备，选择 **Program Device**，给 `xc7a35t` 下载 `RV32-Arcade-v2.2-rc5.bit`。显示器应出现上图的四项菜单。通过 JTAG 下载后，断电需要重新下载。
 3. Windows 电脑安装带 Tk 的 Python 3.9 或更高版本。双击 `Play.cmd`，输入插板后新增的 COM 口，让控制窗口保持前台。使用源码时可直接启动 [arcade.cmd](../../software/arcade/host/arcade.cmd)。
 4. 按 **W / S** 或 **↑ / ↓** 选择，**Enter** 进入，**Esc** 返回。游戏内按 **空格** 暂停或继续，**R** 从头重开。板上中央按钮 **BTNC** 可复位回主菜单。
 
 | 验收包中的文件 | 作用 |
 | --- | --- |
-| `RV32-Arcade-v2.2-rc4.bit` | 配置 FPGA，包含 CPU、串口、VGA 电路和内置程序 |
+| `RV32-Arcade-v2.2-rc5.bit` | 配置 FPGA，包含 CPU、串口、VGA 电路和内置程序 |
 | `Play.cmd` | 启动 [Windows 控制程序](../../software/arcade/host/arcade_host.py)，约每秒发送 60 次按键状态，也负责 F9 上传 |
 | `sample.bin` | 给 UART LOADER 使用的 24 字节示例程序，正确返回值为 5050 |
 | `source/`、`reports/` | 对应版本的源码、仿真截图，以及资源、时序和设计规则检查报告 |
 
-> **升级到 RC4 需要重新下载位流。** 普通弹和 RAY 反弹后的友伤由 FPGA 上的常驻固件判定。只更新电脑端程序或通过 F9 上传 `sample.bin` 都不会改变游戏规则。本文沿用先前的仿真截图和 CPU 数据，实物显示、按键组合及串口仍待接板验收。
+> **升级到 RC5 需要重新下载位流。** 新版 LASER 同时更新了 FPGA 上的命中判定和 VGA 显示。只更新电脑端程序或通过 F9 上传 `sample.bin` 都不会改变游戏规则。LASER 截图使用新版 VGA 电路回放，CPU 数据沿用 RC3 的仿真结果，实物显示、按键组合及串口仍待接板验收。
 
 ## TANK BATTLE
 
@@ -68,8 +68,12 @@
 | --- | --- |
 | 青色十字 / `+` | 护盾自动抵挡一次命中，不能叠加 |
 | [MINE](mine.png) | 在车后放置地雷，1 秒后隐形并生效。任一玩家靠近都可触发，42 像素范围内双方都会受影响。场上最多保留 4 个，30 秒后失效 |
-| [LASER](laser.png) | 位置和方向锁定，[POWER](charge.png) 表示正在蓄力。0.5 秒后出现宽 13 像素的光束，穿过内墙并持续 0.4 秒，同一次效果只判定对手一次 |
+| [LASER](laser.png) | 位置和方向锁定，[POWER](charge.png) 表示正在蓄力。0.5 秒后出现宽 **33 像素**的光束，穿过内墙并持续 0.4 秒。只会击中对手，每束最多一次，护盾可以抵挡 |
 | [RAY](ray.png) | 立即生效，每次独立随机反弹 5、6 或 7 次，只显示一帧。第一段只判定对手，反弹后也能击中自己。全程共 6 至 8 段，每人每束最多被击中一次 |
+
+**LASER 要躲多远？** 光束现在约有迷宫一格宽。以水平光束为例，以前对手的坦克中心上下偏移 17 像素就能躲开，现在要偏移至少 **27 像素**。即使开始时躲开了，在光束消失前进入范围仍会被击中。
+
+![RC5 的 LASER 穿过内墙，发射者仍清晰可见](laser.png)
 
 ### 整场结算
 

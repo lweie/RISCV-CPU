@@ -8,11 +8,11 @@
 
 **[软件使用说明](docs/arcade/README.md)**　[双人坦克](docs/arcade/README.md#tank-battle) · [卡牌规则](docs/arcade/README.md#slay-the-spire) · [CPU 评测解读](docs/arcade/README.md#cpu-test) · [UART 程序加载](docs/arcade/README.md#uart-loader)
 
-[下载 Basys 3 验收包 v2.2 RC4](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc4/releases/RV32-Arcade-v2.2-rc4-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc4/releases/SHA256SUMS.txt)
+[下载 Basys 3 验收包 v2.2 RC5](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc5/releases/RV32-Arcade-v2.2-rc5-Basys3.zip) · [单独下载 sample.bin](https://github.com/lweie/RISCV-CPU/raw/refs/heads/feature/rv32-arcade-v2/software/arcade/sample.bin) · [SHA-256 校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc5/releases/SHA256SUMS.txt)
 
-解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。RC4 已通过坦克游戏规则测试和布线后时序检查，尚未接板验收。
+解压后按 `START-HERE.txt` 下载位流、运行 `Play.cmd`。包内提供源码、键盘控制程序、串口示例和 Vivado 报告。RC5 已通过坦克游戏规则测试和布线后时序检查，尚未接板验收。
 
-> **从旧版升级时，请把 RC4 的 `.bit` 文件重新下载到 FPGA。** 本次修改了板上运行的坦克游戏固件。RC2 和 RC3 的电脑端控制程序可以继续使用。
+> **从旧版升级时，请把 RC5 的 `.bit` 文件重新下载到 FPGA。** 本次更新了坦克游戏固件和 VGA 显示电路，RC2 至 RC4 的电脑端控制程序可以继续使用。
 
 ![复古主菜单的 VGA 仿真输出](docs/arcade/menu.png)
 
@@ -36,6 +36,8 @@ vivado -mode batch -source fpga/create_project.tcl -tclargs . arcade D:/rv_arcad
 **CPU TEST** 启动后约 3.33 秒完成 200 次计算。[运行中](docs/arcade/progress.png)可以随时切页。第一屏的 `TOTAL` 只统计计时区间，RC3 的 RTL 仿真得到 4,928,720 周期，按 25.2 MHz 折合 **195.58 ms**。第二屏对比同一个求和循环，四种配置结果都为 5050，耗时从 27.78 µs 缩短至 16.11 µs。[查看各项计算量与验收标准](docs/arcade/README.md#cpu-test)。
 
 坦克大战开局没有道具。每过 15 秒，从地上还没有的种类中随机补一个，已有道具留在原位。如果一直没人拾取，[第 15 秒出现第一件](docs/arcade/pickup.png)，[第 60 秒集齐四种](docs/arcade/full.png)。满场时跳过刷新，捡走后等下一个固定刷新点再补。暂停时计时停止。
+
+**[LASER 光束](docs/arcade/laser.png)从 13 像素加宽至 33 像素**，约为迷宫一格的宽度。对手的坦克中心距离光束中线不超过 26 像素就会被击中。蓄力仍为 0.5 秒，持续 0.4 秒。
 
 **普通弹和 RAY 首次反弹后都能击中自己。** 普通弹命中一人就消失。RAY 可以同时击中双方，同一束光反复经过同一人也只算一次。护盾可以抵挡一次自伤。只有自己出局时对手得 1 分，双方同帧出局算平局。详见[友伤规则](docs/arcade/README.md#普通弹与友伤)。
 

@@ -1,5 +1,15 @@
 # RV32 Arcade 工作日志
 
+## 2026-12-09 · v2.2 RC5，LASER 加宽到一格通道
+
+[下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc5/releases/RV32-Arcade-v2.2-rc5-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc5/releases/SHA256SUMS.txt) · [道具规则](docs/arcade/README.md#道具) · [新版画面](docs/arcade/laser.png)
+
+- 提交 `b2479be` 将 LASER 从 13 像素加宽到 33 像素。算上坦克的 10 像素判定半径，命中距离从中心线两侧各 16 像素扩大到各 26 像素。蓄力 0.5 秒、穿过内墙、持续 0.4 秒、每束最多命中对手一次的规则不变。普通弹和 RAY 的友伤规则不变。
+- 游戏固件和 VGA 同步调整。光束覆盖玩家时优先显示坦克、护盾和出局印记。升级需重新下载 `RV32-Arcade-v2.2-rc5.bit`，原有 RC4 电脑端程序和 `sample.bin` 仍可使用。
+- 坦克、光束两项原生测试通过。双人用例检查偏移 27 像素时避开、最后一帧进入 26 像素时命中，以及穿墙和护盾。Icarus 的光束与坦克像素测试通过，使用已有游戏状态回放 LASER 和出局两帧，更新 LASER 截图。本次未重跑整机仿真。
+- 固件占用 19,403 / 20,480 字节，BSS 1,556 字节。Vivado 2023.2 在 25.2 MHz 下完成布局布线，WNS +6.358 ns、WHS +0.024 ns，内部未约束端点为 0。占用 12,933 个 LUT、9,301 个寄存器、10 个 BRAM Tile、44 个 DSP。布线后 DRC 零错误，112 条警告均为 DSP 流水化建议。
+- 位流 SHA-256 为 `d4ff64feb20a7e47b0a592575ae7361d7f07c6a33e499ee7b51e3634a0132c33`。14 根 VGA 输出未设置外部延时约束，仍需接板验收。
+
 ## 2026-12-09 · v2.2 RC4，RAY 反弹后可以击中自己
 
 [下载验收包](https://github.com/lweie/RISCV-CPU/raw/refs/tags/arcade-v2.2-rc4/releases/RV32-Arcade-v2.2-rc4-Basys3.zip) · [校验文件](https://github.com/lweie/RISCV-CPU/blob/arcade-v2.2-rc4/releases/SHA256SUMS.txt) · [友伤规则](docs/arcade/README.md#普通弹与友伤)
